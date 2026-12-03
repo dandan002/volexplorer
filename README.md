@@ -100,12 +100,16 @@ Free-tier limits are enough for live data. The two-year history needs Supabase P
    - `JOBS_SECRET`
    - optionally `TWELVEDATA_API_KEY`
 3. Set the function region to `iad1`. Job routes run up to 60 s.
+4. Watch **Usage** on the Hobby plan: `spot-poll` runs every 10 s (≈260k invocations a month). If active CPU gets tight, slow it down in the SQL editor:
+   ```sql
+   select cron.alter_job((select jobid from cron.job where jobname = 'spot-poll'), schedule := '30 seconds');
+   ```
 
 ### 3. Domain (Cloudflare DNS)
 1. Add `inferredintuition.com` and `www.inferredintuition.com` to the Vercel project.
-2. In Cloudflare DNS, create the records Vercel shows, usually:
-   - `A @ 76.76.21.21`
-   - `CNAME www cname.vercel-dns.com`
+2. In Cloudflare DNS, create the records Vercel shows for the project (its domain settings list them). In December 2026 these were:
+   - `A @ 216.198.79.1` and `A @ 64.29.17.1`
+   - `CNAME www <project-specific>.vercel-dns-017.com` (the older `cname.vercel-dns.com` also works)
 
    Both must be **DNS only (grey cloud)**, so Vercel issues and renews the certificate.
 3. Set SSL/TLS mode to "Full (strict)" if any record is ever proxied.
