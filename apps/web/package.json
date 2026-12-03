@@ -1,0 +1,32 @@
+{
+  "name": "@volexplorer/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.120.0",
+    "@volexplorer/engine": "workspace:*",
+    "@volexplorer/market": "workspace:*",
+    "@volexplorer/quant": "workspace:*",
+    "@volexplorer/sdr": "workspace:*",
+    "echarts": "6.1.0",
+    "echarts-gl": "2.1.0",
+    "next": "16.5.0",
+    "postgres": "^4.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0"
+  }
+}
