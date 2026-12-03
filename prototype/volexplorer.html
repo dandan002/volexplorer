@@ -1,0 +1,1129 @@
+<title>VolExplorer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: trading workstation. One dominant multi-pane chart (spot, SDR flow, ATM, RR/BF, focus-option greek),
+   a global as-of scrubber, two analysis panels beneath, and a right rail with watchlist, focus option and SDR tape.
+   Colour is reserved for data (models, calls/puts, vol ramps); the UI chrome is ink on blue-black. */
+:root{
+  color-scheme: dark;
+  --bg:#0a0d12; --surface:#10141b; --surface-2:#151a23; --surface-3:#1c2230;
+  --hair:#1a202a; --border:#252c39; --ink:#e4e8ef; --ink-2:#a7afbd; --muted:#717a8b;
+  --up:#22a891; --down:#e85a5a; --good:#0ca30c;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181;
+  --font-ui:"Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-num:"JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-brand:"Space Grotesk", "Inter", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    color-scheme: light;
+    --bg:#edf0f4; --surface:#ffffff; --surface-2:#f6f7fa; --surface-3:#eaedf2;
+    --hair:#eef1f5; --border:#dce1e9; --ink:#111621; --ink-2:#465063; --muted:#6f7889;
+    --up:#0f9a82; --down:#d9464a; --good:#0a8a0a;
+    --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4;
+  }
+}
+:root[data-theme="light"]{
+  color-scheme: light;
+  --bg:#edf0f4; --surface:#ffffff; --surface-2:#f6f7fa; --surface-3:#eaedf2;
+  --hair:#eef1f5; --border:#dce1e9; --ink:#111621; --ink-2:#465063; --muted:#6f7889;
+  --up:#0f9a82; --down:#d9464a; --good:#0a8a0a;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 var(--font-ui);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+
+.app{display:flex;flex-direction:column;gap:8px;min-height:100%;
+  padding-block:10px 14px;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:6px;min-width:0}
+
+/* top bar */
+.topbar{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:6px 10px}
+.brand{display:flex;align-items:center;gap:8px;padding-right:12px;border-right:1px solid var(--border);height:28px}
+.brand svg{display:block}
+.wordmark{font-family:var(--font-brand);font-weight:600;font-size:15px;letter-spacing:-0.015em}
+.pair-wrap{position:relative}
+.pair-btn{display:flex;align-items:baseline;gap:8px;background:none;border:1px solid transparent;border-radius:4px;padding:3px 8px;cursor:pointer}
+.pair-btn:hover{background:var(--surface-2);border-color:var(--border)}
+.pair-btn strong{font-family:var(--font-num);font-weight:500;font-size:14px}
+.pair-btn span{color:var(--muted);font-size:12px}
+.pair-btn .caret{color:var(--muted);font-size:10px}
+.menu{position:absolute;top:calc(100% + 4px);left:0;z-index:30;min-width:240px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.28)}
+.menu button{display:flex;justify-content:space-between;width:100%;gap:12px;background:none;border:0;border-radius:4px;padding:6px 8px;cursor:pointer;text-align:left}
+.menu button:hover,.menu button[aria-selected="true"]{background:var(--surface-3)}
+.menu button span:last-child{color:var(--muted);font-size:12px}
+.seg{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:5px;padding:2px;gap:2px;background:var(--surface)}
+.seg button{background:none;border:0;border-radius:3px;padding:3px 8px;color:var(--ink-2);font-family:var(--font-num);font-size:12px;cursor:pointer;line-height:18px}
+.seg button:hover{color:var(--ink);background:var(--surface-2)}
+.seg button[aria-pressed="true"]{background:var(--surface-3);color:var(--ink)}
+.seg .seg-lbl{color:var(--muted);font-size:11px;padding:0 4px 0 6px;letter-spacing:.04em;text-transform:uppercase}
+.seg .seg-div{width:1px;align-self:stretch;background:var(--border);margin:2px 2px}
+.spacer{flex:1}
+.chip-sim{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2);border:1px dashed var(--muted);border-radius:4px;padding:2px 7px}
+.status{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2)}
+.status .dot{width:7px;height:7px;border-radius:50%;background:var(--good)}
+.status.replay .dot{background:transparent;border:1.5px solid var(--ink-2)}
+.clock{font-family:var(--font-num);font-size:12px;color:var(--ink-2)}
+
+/* workspace */
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:8px;align-items:stretch}
+.center{display:flex;flex-direction:column;gap:8px;min-width:0}
+.chart-panel{position:relative;height:560px;overflow:hidden}
+.chart-host{position:absolute;inset:0}
+.lg{position:absolute;left:6px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:11.5px;color:var(--ink-2);pointer-events:none;max-width:calc(100% - 90px);padding:1px 5px;border-radius:3px;background:color-mix(in srgb, var(--surface) 84%, transparent)}
+.lg .nm{color:var(--ink);font-weight:500}
+.lg .v{font-family:var(--font-num);color:var(--ink)}
+.lg .dim{color:var(--muted)}
+.lg select,.lg button{pointer-events:auto}
+.lg-row{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;width:100%}
+.lg .pair{font-family:var(--font-num);font-weight:500;color:var(--ink);font-size:13px}
+.lg .ohlc span{color:var(--muted);margin-right:3px}
+.lg .ohlc b{font-weight:400;font-family:var(--font-num);color:var(--ink);margin-right:8px}
+.sw{display:inline-block;width:8px;height:8px;margin-right:4px;vertical-align:0}
+.sw.c{border-radius:50%;background:var(--s1)}
+.sw.p{background:var(--s2)}
+.swl{display:inline-block;width:12px;height:2px;margin-right:5px;vertical-align:3px;border-radius:1px}
+.mval{display:inline-flex;align-items:center;gap:4px}
+.mval i{display:inline-block;width:10px;height:2px;border-radius:1px}
+.mini-sel{background:var(--surface-2);border:1px solid var(--border);border-radius:4px;padding:1px 4px;font-size:11.5px;color:var(--ink)}
+.asof-line{position:absolute;top:0;width:0;border-left:1px solid var(--ink);opacity:.55;z-index:4;pointer-events:none}
+.asof-tag{position:absolute;top:2px;left:4px;font-family:var(--font-num);font-size:10.5px;background:var(--ink);color:var(--surface);padding:1px 5px;border-radius:3px;white-space:nowrap}
+
+/* scrubber */
+.scrubber{display:flex;align-items:center;gap:10px 14px;padding:6px 10px;flex-wrap:wrap}
+.icon-btn{width:28px;height:28px;display:grid;place-items:center;background:var(--surface-2);border:1px solid var(--border);border-radius:5px;cursor:pointer}
+.icon-btn:hover{background:var(--surface-3)}
+.track{position:relative;flex:1;min-width:180px;display:flex;align-items:center;height:28px}
+.track input{width:100%;margin:0;accent-color:var(--ink)}
+.track .ev{position:absolute;top:-2px;font-size:9.5px;color:var(--muted);transform:translateX(-50%);pointer-events:none;white-space:nowrap}
+.track .ev::after{content:"";display:block;width:1px;height:6px;background:var(--muted);margin:1px auto 0}
+.asof-read{display:flex;align-items:baseline;gap:6px;font-size:12px;min-width:170px}
+.asof-read .lbl{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.asof-read .t{font-family:var(--font-num);color:var(--ink)}
+.asof-read .d{color:var(--muted);font-family:var(--font-num);font-size:11px}
+.btn{background:var(--surface-2);border:1px solid var(--border);border-radius:5px;padding:4px 10px;font-size:12px;cursor:pointer}
+.btn:hover{background:var(--surface-3)}
+.btn:disabled{opacity:.45;cursor:default}
+.kbd{color:var(--muted);font-size:11px}
+.kbd kbd{font-family:var(--font-num);font-size:10.5px;border:1px solid var(--border);border-radius:3px;padding:0 4px;background:var(--surface-2)}
+
+/* lower panels */
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.lower .panel{display:flex;flex-direction:column;height:392px}
+.panel-head{display:flex;align-items:center;gap:8px;padding:0 8px 0 2px;border-bottom:1px solid var(--border);min-height:36px;flex-wrap:wrap}
+.tabs{display:flex;gap:0}
+.tab{background:none;border:0;color:var(--ink-2);font-weight:500;font-size:12.5px;padding:9px 10px 8px;border-bottom:2px solid transparent;cursor:pointer}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.panel-sub{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 10px 2px;color:var(--ink-2);font-size:11.5px;min-height:28px}
+.panel-sub .ttl{color:var(--ink);font-weight:500}
+.panel-sub .dim{color:var(--muted)}
+.plot{flex:1;min-height:0;position:relative}
+.table-wrap{flex:1;min-height:0;overflow:auto;padding:0 6px 6px}
+.toggle{display:inline-flex;align-items:center;gap:5px;background:none;border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-size:11.5px;color:var(--ink-2);cursor:pointer}
+.toggle[aria-pressed="true"]{color:var(--ink);background:var(--surface-3)}
+.toggle[aria-pressed="false"] i{opacity:.35}
+.toggle i{display:inline-block;width:10px;height:3px;border-radius:2px}
+.toggle.off-model{border-style:dashed;cursor:help;opacity:.7}
+.ramp{display:inline-block;width:72px;height:8px;border-radius:2px;vertical-align:-1px}
+
+table.grid{width:100%;border-collapse:collapse;font-size:12px}
+table.grid th,table.grid td{padding:5px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--hair)}
+table.grid th:first-child,table.grid td:first-child{text-align:left}
+table.grid thead th{position:sticky;top:0;background:var(--surface);color:var(--ink-2);font-weight:500;font-size:11.5px;z-index:1}
+table.grid td{font-family:var(--font-num);font-variant-numeric:tabular-nums;color:var(--ink)}
+table.grid td.lbl{font-family:var(--font-ui);color:var(--ink-2)}
+table.grid td.lbl small{color:var(--muted);margin-left:4px;font-size:10.5px}
+table.grid td.diff{color:var(--ink-2)}
+.foot{color:var(--muted);font-size:11px;line-height:1.5;padding:8px 4px 2px;max-width:80ch}
+.foot b{color:var(--ink-2);font-weight:500}
+
+/* side rail */
+.side{display:flex;flex-direction:column;gap:8px;min-width:0}
+.side-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:8px 10px 6px;border-bottom:1px solid var(--border)}
+.side-head h2{margin:0;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
+.side-head .meta{font-size:11px;color:var(--muted);font-family:var(--font-num)}
+table.watch{width:100%;border-collapse:collapse;font-size:12px}
+table.watch th{font-weight:500;color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;padding:5px 8px 3px;text-align:right}
+table.watch th:first-child{text-align:left}
+table.watch td{padding:5px 8px;text-align:right;font-family:var(--font-num);font-variant-numeric:tabular-nums;border-top:1px solid var(--hair)}
+table.watch td:first-child{text-align:left;color:var(--ink);font-weight:500}
+table.watch tbody tr{cursor:pointer}
+table.watch tbody tr:hover{background:var(--surface-2)}
+table.watch tbody tr[aria-selected="true"]{background:var(--surface-3)}
+.upc{color:var(--up)} .dnc{color:var(--down)}
+
+.focus-body{padding:8px 10px 10px;display:flex;flex-direction:column;gap:8px}
+.focus-sum{font-size:12px;color:var(--ink-2);line-height:1.45}
+.focus-sum b{color:var(--ink);font-weight:500;font-family:var(--font-num)}
+.focus-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px}
+.field{display:flex;flex-direction:column;gap:3px;min-width:0}
+.field label{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.field input,.field select{background:var(--surface-2);border:1px solid var(--border);border-radius:4px;height:28px;padding:0 7px;font-family:var(--font-num);font-size:12px;min-width:0;width:100%}
+.field .seg{width:100%}
+.field .seg button{flex:1}
+.src{font-size:11px;color:var(--muted)}
+
+.tape{flex:1;min-height:320px;display:flex;flex-direction:column}
+.tape-scroll{flex:1;min-height:0;overflow:auto;contain:size}
+table.tp{width:100%;border-collapse:collapse;font-size:11.5px}
+table.tp th{position:sticky;top:0;background:var(--surface);z-index:1;font-weight:500;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.04em;padding:5px 6px 4px;text-align:right;border-bottom:1px solid var(--border)}
+table.tp th:first-child,table.tp td:first-child{text-align:left;padding-left:8px}
+table.tp td{padding:4px 5px;text-align:right;font-family:var(--font-num);font-variant-numeric:tabular-nums;border-bottom:1px solid var(--hair);white-space:nowrap}
+table.tp tbody tr{cursor:pointer}
+table.tp tbody tr:hover{background:var(--surface-2)}
+table.tp tbody tr[aria-selected="true"]{background:var(--surface-3)}
+table.tp .typ{display:inline-flex;align-items:center;gap:4px}
+table.tp .flag{font-family:var(--font-ui);font-size:9px;color:var(--muted);border:1px solid var(--border);border-radius:3px;padding:0 3px;margin-left:4px;vertical-align:1px}
+.edge-pos{color:var(--down)} .edge-neg{color:var(--s1)}
+@keyframes flash{from{background:var(--surface-3)}to{background:transparent}}
+tr.fresh{animation:flash 2.4s ease-out}
+@media (prefers-reduced-motion: reduce){tr.fresh{animation:none}}
+.empty{padding:18px 12px;color:var(--muted);font-size:12px;line-height:1.5}
+.load-err{padding:24px;color:var(--ink-2)}
+
+@media (max-width:1180px){
+  .workspace{grid-template-columns:minmax(0,1fr)}
+  .side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+  .side .tape{grid-column:1 / -1;height:440px;flex:none}
+}
+@media (max-width:820px){
+  .lower{grid-template-columns:minmax(0,1fr)}
+  .side{grid-template-columns:minmax(0,1fr)}
+  .chart-panel{height:470px}
+  .kbd{display:none}
+  .brand{border-right:0}
+  .pair-btn span.desc{display:none}
+}
+</style>
+
+<div class="app" id="app">
+  <header class="topbar panel">
+    <div class="brand" aria-label="volexplorer">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M2 6 Q10 13 18 4" fill="none" stroke="var(--s1)" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M2 10 Q10 16 18 8.5" fill="none" stroke="var(--ink-2)" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M2 14 Q10 19 18 13" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+      <span class="wordmark">volexplorer</span>
+    </div>
+    <div class="pair-wrap">
+      <button class="pair-btn" id="pairBtn" aria-haspopup="listbox" aria-expanded="false">
+        <strong id="pairName">EUR/USD</strong><span class="desc" id="pairDesc">Euro / US Dollar · OTC options</span><span class="caret">▼</span>
+      </button>
+      <div class="menu" id="pairMenu" role="listbox" hidden></div>
+    </div>
+    <div class="seg" id="tfSeg" role="group" aria-label="Timeframe">
+      <button data-tf="1m">1m</button><button data-tf="5m">5m</button><button data-tf="15m">15m</button><button data-tf="1H">1H</button><span class="seg-div"></span><button data-tf="1D">1D</button>
+    </div>
+    <div class="seg" id="tenorSeg" role="group" aria-label="Tenor">
+      <span class="seg-lbl">Tenor</span><button data-tn="1W">1W</button><button data-tn="1M">1M</button><button data-tn="3M">3M</button><button data-tn="6M">6M</button><button data-tn="1Y">1Y</button>
+    </div>
+    <div class="spacer"></div>
+    <span class="chip-sim" title="Every price, vol and SDR print on this page is simulated. The math is real.">Simulated data</span>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">Live</span></div>
+    <span class="clock" id="clock">15:42:00 UTC</span>
+  </header>
+
+  <div class="workspace">
+    <div class="center">
+      <section class="panel chart-panel" id="chartPanel" aria-label="Spot, SDR flow, implied vol and focus-option greek">
+        <div class="chart-host" id="chartHost"></div>
+        <div class="lg" id="lg0">
+          <div class="lg-row"><span class="pair" id="lgPair">EUR/USD</span><span class="dim" id="lgTf">5m · UTC</span><span class="ohlc" id="lgOhlc"></span></div>
+          <div class="lg-row" id="lgPrints"><span><i class="sw c"></i><span id="lgCallLbl">EUR call</span></span><span><i class="sw p"></i><span id="lgPutLbl">EUR put</span></span><span class="dim">SDR prints · size ∝ notional</span></div>
+        </div>
+        <div class="lg" id="lg1"><span class="nm">SDR notional</span><span class="dim">USD m</span><span class="v" id="lgFlow"></span></div>
+        <div class="lg" id="lg2"><span class="nm">ATM vol</span><span class="dim" id="lgTn2">1M</span><span class="v" id="lgAtm"></span></div>
+        <div class="lg" id="lg3"><span><i class="swl" style="background:var(--ink)"></i><span class="nm">25Δ RR</span></span><span class="v" id="lgRR"></span><span><i class="swl" style="background:var(--muted)"></i><span class="nm">25Δ BF</span></span><span class="v" id="lgBF"></span><span class="dim" id="lgTn3">1M · vol pts</span></div>
+        <div class="lg" id="lg4"><span class="nm">Focus</span><select class="mini-sel" id="greekSel" aria-label="Greek shown in the focus pane and ladder"></select><span id="lgModels"></span></div>
+        <div class="asof-line" id="asofLine" hidden><span class="asof-tag" id="asofTag"></span></div>
+      </section>
+
+      <div class="scrubber panel">
+        <button class="icon-btn" id="playBtn" aria-label="Play replay" title="Play replay (Space)">
+          <svg id="playIco" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z" fill="var(--ink)"/></svg>
+        </button>
+        <div class="track"><input type="range" id="scrub" min="0" max="100" value="100" step="1" aria-label="As-of time"><span class="ev" id="evTick" hidden>US data</span></div>
+        <div class="asof-read"><span class="lbl">As of</span><span class="t" id="asofText">15:42 UTC</span><span class="d" id="asofDelta">live</span></div>
+        <button class="btn" id="liveBtn" disabled>Go live</button>
+        <span class="kbd"><kbd>←</kbd><kbd>→</kbd> step · <kbd>Space</kbd> play · <kbd>L</kbd> live · click chart to pin</span>
+      </div>
+
+      <div class="lower">
+        <section class="panel" id="panelL">
+          <div class="panel-head">
+            <div class="tabs" role="tablist" aria-label="Surface views">
+              <button class="tab" role="tab" data-tab="surface" aria-selected="true">Vol surface</button>
+              <button class="tab" role="tab" data-tab="change" aria-selected="false">Surface change</button>
+              <button class="tab" role="tab" data-tab="flow" aria-selected="false">Flow map</button>
+            </div>
+          </div>
+          <div class="panel-sub" id="subL"></div>
+          <div class="plot" id="plotL"></div>
+        </section>
+        <section class="panel" id="panelR">
+          <div class="panel-head">
+            <div class="tabs" role="tablist" aria-label="Smile and greeks views">
+              <button class="tab" role="tab" data-tab="smile" aria-selected="true">Smile</button>
+              <button class="tab" role="tab" data-tab="term" aria-selected="false">Term</button>
+              <button class="tab" role="tab" data-tab="greeks" aria-selected="false">Greeks</button>
+              <button class="tab" role="tab" data-tab="ladder" aria-selected="false">Spot ladder</button>
+            </div>
+          </div>
+          <div class="panel-sub" id="subR"></div>
+          <div class="plot" id="plotR"></div>
+          <div class="table-wrap" id="tableR" hidden></div>
+        </section>
+      </div>
+    </div>
+
+    <aside class="side">
+      <section class="panel">
+        <div class="side-head"><h2>Watchlist</h2><span class="meta">G10 · OTC</span></div>
+        <table class="watch" id="watch">
+          <thead><tr><th>Pair</th><th>Last</th><th>Chg</th><th>ATM 1M</th><th>RR 1M</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+      <section class="panel">
+        <div class="side-head"><h2>Focus option</h2><button class="btn" id="atmBtn" title="Set strike to ATM (delta-neutral) at the as-of time">ATM strike</button></div>
+        <div class="focus-body">
+          <div class="focus-sum" id="focusSum"></div>
+          <div class="focus-grid">
+            <div class="field"><label>Type</label><div class="seg" id="cpSeg"><button data-cp="C">Call</button><button data-cp="P">Put</button></div></div>
+            <div class="field"><label for="fExp">Expiry</label><select id="fExp"></select></div>
+            <div class="field"><label for="fK">Strike</label><input id="fK" type="number" inputmode="decimal"></div>
+            <div class="field"><label for="fN" id="fNLbl">Notional (EUR m)</label><input id="fN" type="number" min="1" step="5" inputmode="decimal"></div>
+          </div>
+          <div class="src" id="focusSrc"></div>
+        </div>
+      </section>
+      <section class="panel tape">
+        <div class="side-head"><h2>SDR prints</h2><span class="meta" id="tapeMeta"></span></div>
+        <div class="tape-scroll" id="tapeScroll">
+          <table class="tp" id="tape">
+            <thead><tr><th>Exec UTC</th><th>Type</th><th>Strike</th><th>Expiry</th><th id="tapeNHead">Notl m</th><th>IV</th><th title="Print implied vol minus the fitted surface at that strike and time, in vol points">vs surf</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty" id="tapeEmpty" hidden></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+  <div class="panel load-err" id="loadErr" hidden>The charting libraries didn't load, so the dashboard can't draw. Check the network connection and reload the page.</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script>
+(function(){
+'use strict';
+const LW = window.LightweightCharts, PL = window.Plotly;
+if(!LW || !PL){ document.getElementById('loadErr').hidden = false; return; }
+const $ = id => document.getElementById(id);
+
+/* ============================== math ============================== */
+const SQ2PI = Math.sqrt(2*Math.PI);
+function erfc(x){ const z=Math.abs(x), t=1/(1+0.5*z);
+  const r=t*Math.exp(-z*z-1.26551223+t*(1.00002368+t*(0.37409196+t*(0.09678418+t*(-0.18628806+t*(0.27886807+t*(-1.13520398+t*(1.48851587+t*(-0.82215223+t*0.17087277)))))))));
+  return x>=0?r:2-r; }
+const Ncdf = x => 0.5*erfc(-x/Math.SQRT2);
+const npdf = x => Math.exp(-0.5*x*x)/SQ2PI;
+function ninv(p){ // Acklam
+  const a=[-39.69683028665376,220.9460984245205,-275.9285104469687,138.357751867269,-30.66479806614716,2.506628277459239];
+  const b=[-54.47609879822406,161.5858368580409,-155.6989798598866,66.80131188771972,-13.28068155288572];
+  const c=[-0.007784894002430293,-0.3223964580411365,-2.400758277161838,-2.549732539343734,4.374664141464968,2.938163982698783];
+  const d=[0.007784695709041462,0.3224671290700398,2.445134137142996,3.754408661907416];
+  const pl=0.02425; let q,r;
+  if(p<pl){ q=Math.sqrt(-2*Math.log(p)); return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+  if(p<=1-pl){ q=p-0.5; r=q*q; return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1); }
+  q=Math.sqrt(-2*Math.log(1-p)); return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+}
+// Garman–Kohlhagen: price in domestic (quote) ccy per 1 unit of foreign (base) ccy
+function gkPrice(S,K,T,rd,rf,v,call){
+  if(T<=1e-9) return call?Math.max(S-K,0):Math.max(K-S,0);
+  const sq=Math.sqrt(T), F=S*Math.exp((rd-rf)*T), dd=Math.exp(-rd*T);
+  const d1=(Math.log(F/K)+0.5*v*v*T)/(v*sq), d2=d1-v*sq;
+  return call ? dd*(F*Ncdf(d1)-K*Ncdf(d2)) : dd*(K*Ncdf(-d2)-F*Ncdf(-d1));
+}
+function gkVega(S,K,T,rd,rf,v){ const sq=Math.sqrt(T), F=S*Math.exp((rd-rf)*T);
+  const d1=(Math.log(F/K)+0.5*v*v*T)/(v*sq); return S*Math.exp(-rf*T)*npdf(d1)*sq; }
+function impliedVol(P,S,K,T,rd,rf,call){
+  const F=S*Math.exp((rd-rf)*T), dd=Math.exp(-rd*T);
+  const lo=dd*Math.max(call?F-K:K-F,0), hi=call?S*Math.exp(-rf*T):K*dd;
+  if(!(P>lo && P<hi)) return NaN;               // outside no-arbitrage bounds
+  let a=1e-4, b=4, v=0.1;
+  for(let i=0;i<80;i++){
+    const diff=gkPrice(S,K,T,rd,rf,v,call)-P;
+    if(Math.abs(diff)<1e-13*S) return v;
+    if(diff>0) b=v; else a=v;
+    const vg=gkVega(S,K,T,rd,rf,v);
+    let nv = vg>1e-14 ? v-diff/vg : NaN;
+    if(!(nv>a && nv<b)) nv=0.5*(a+b);
+    v=nv;
+  }
+  return v;
+}
+// Smile as a quartic in x = callDelta − 0.5 through 10Δ/25Δ RR & BF and ATM (forward delta, not premium-adjusted)
+function smileCoeffs(p){
+  const r1=-p.rr25/2, r2=-p.rr10/2, d1=0.25*0.064-0.015625*0.4;
+  const a1=(r1*0.064-0.015625*r2)/d1, a3=(0.25*r2-0.4*r1)/d1;
+  const d2=0.0625*0.0256-0.00390625*0.16;
+  const a2=(p.bf25*0.0256-0.00390625*p.bf10)/d2, a4=(0.0625*p.bf10-0.16*p.bf25)/d2;
+  return [p.atm,a1,a2,a3,a4];
+}
+function smileAtX(c,x){ x=Math.max(-0.47,Math.min(0.47,x)); return Math.max(0.01,c[0]+x*(c[1]+x*(c[2]+x*(c[3]+x*c[4])))); }
+function volAtStrike(c,K,F,T){
+  let v=c[0]; const sq=Math.sqrt(T);
+  for(let i=0;i<14;i++){ const d1=(Math.log(F/K)+0.5*v*v*T)/(v*sq); const nv=smileAtX(c,Ncdf(d1)-0.5);
+    if(Math.abs(nv-v)<1e-8){ v=nv; break; } v=0.5*(v+nv); }
+  return v;
+}
+function strikeAtX(c,x,F,T){ const v=smileAtX(c,x); return F*Math.exp(-ninv(0.5+x)*v*Math.sqrt(T)+0.5*v*v*T); }
+function pillarsAtT(s,T){
+  const n=s.length, pick=p=>({T,atm:p.atm,rr25:p.rr25,bf25:p.bf25,rr10:p.rr10,bf10:p.bf10});
+  if(T<=s[0].T) return pick(s[0]);
+  if(T>=s[n-1].T) return pick(s[n-1]);
+  let i=0; while(s[i+1].T<T) i++;
+  const a=s[i], b=s[i+1], w=(T-a.T)/(b.T-a.T), L=(u,v)=>u+w*(v-u);
+  const tv=(1-w)*a.atm*a.atm*a.T+w*b.atm*b.atm*b.T;   // linear in total variance
+  return {T,atm:Math.sqrt(tv/T),rr25:L(a.rr25,b.rr25),bf25:L(a.bf25,b.bf25),rr10:L(a.rr10,b.rr10),bf10:L(a.bf10,b.bf10)};
+}
+// SABR, β = 1 (Hagan et al. 2002, lognormal expansion)
+function haganVol(F,K,T,a,rho,nu){
+  const z=(nu/a)*Math.log(F/K); let zx;
+  if(Math.abs(z)<1e-7) zx=1-0.5*rho*z;
+  else { const x=Math.log((Math.sqrt(1-2*rho*z+z*z)+z-rho)/(1-rho)); zx=z/x; }
+  return a*zx*(1+(0.25*rho*nu*a+(2-3*rho*rho)*nu*nu/24)*T);
+}
+function nelderMead(f,x0,iters,step){
+  const n=x0.length; let pts=[x0.slice()]; for(let i=0;i<n;i++){ const p=x0.slice(); p[i]+=step[i]; pts.push(p); }
+  let vals=pts.map(f);
+  for(let it=0;it<iters;it++){
+    const ord=vals.map((_,i)=>i).sort((a,b)=>vals[a]-vals[b]); pts=ord.map(i=>pts[i]); vals=ord.map(i=>vals[i]);
+    if(vals[n]-vals[0]<1e-15) break;
+    const c=new Array(n).fill(0); for(let i=0;i<n;i++) for(let j=0;j<n;j++) c[j]+=pts[i][j]/n;
+    const xr=c.map((cj,j)=>2*cj-pts[n][j]), fr=f(xr);
+    if(fr<vals[0]){ const xe=c.map((cj,j)=>3*cj-2*pts[n][j]), fe=f(xe); if(fe<fr){pts[n]=xe;vals[n]=fe;} else {pts[n]=xr;vals[n]=fr;} }
+    else if(fr<vals[n-1]){ pts[n]=xr; vals[n]=fr; }
+    else { const xc=c.map((cj,j)=>0.5*(cj+pts[n][j])), fc=f(xc);
+      if(fc<vals[n]){ pts[n]=xc; vals[n]=fc; }
+      else for(let i=1;i<=n;i++){ pts[i]=pts[i].map((v,j)=>0.5*(v+pts[0][j])); vals[i]=f(pts[i]); } }
+  }
+  let b=0; for(let i=1;i<=n;i++) if(vals[i]<vals[b]) b=i; return pts[b];
+}
+const clampRho = r => Math.max(-0.995,Math.min(0.995,r));
+const SABR_X=[0.4,0.25,0,-0.25,-0.4];
+function calibSABR(c,F,T,warm){
+  const pts=SABR_X.map(x=>({K:strikeAtX(c,x,F,T),v:smileAtX(c,x)}));
+  const unpack=q=>[Math.exp(q[0]),clampRho(Math.tanh(q[1])),Math.exp(q[2])];
+  const f=q=>{ const [a,rho,nu]=unpack(q); let e=0; for(const p of pts){ const d=haganVol(F,p.K,T,a,rho,nu)-p.v; e+=d*d; } return e; };
+  const q0=warm?[Math.log(warm.a),Math.atanh(clampRho(warm.rho)),Math.log(warm.nu)]:[Math.log(c[0]),0,Math.log(0.6)];
+  const q=nelderMead(f,q0,warm?160:520,warm?[0.02,0.06,0.06]:[0.1,0.3,0.4]);
+  const [a,rho,nu]=unpack(q);
+  return {a,rho,nu,atm:haganVol(F,F,T,a,rho,nu),rmse:Math.sqrt(f(q)/pts.length)};
+}
+
+/* ============================== models ============================== */
+const MODELS=[
+  {id:'flat', name:'BS flat',      short:'Flat', tok:'s1', note:'Garman–Kohlhagen with the ATM vol for the expiry. No smile.'},
+  {id:'ss',   name:'Sticky strike',short:'SStk', tok:'s2', note:'Smile vol at the strike, held fixed as spot moves.'},
+  {id:'sd',   name:'Sticky delta', short:'SΔ',   tok:'s3', note:'Smile moves with spot; vol is set by moneyness.'},
+  {id:'vv',   name:'Vanna–volga',  short:'VV',   tok:'s4', note:'Castagna–Mercurio first-order VV on 25Δ put / ATM / 25Δ call pillars; pillars re-strike as spot moves.'},
+  {id:'sabr', name:'SABR β=1',     short:'SABR', tok:'s5', note:'Hagan lognormal SABR fitted to five pillars; delta uses the Bartlett correction (α moves with F through ρν).'},
+];
+function ensureSabr(x){ if(!x.sabr) x.sabr=calibSABR(x.c,x.F0,x.T,x.warm); return x.sabr; }
+function vvPrice(x,S,dv,T){
+  const F=S*Math.exp((x.rd-x.rf)*T), sq=Math.sqrt(T);
+  const sA=x.p.atm+dv, s1=smileAtX(x.c,0.25)+dv, s3=smileAtX(x.c,-0.25)+dv;
+  const K1=F*Math.exp(-ninv(0.75)*s1*sq+0.5*s1*s1*T), K2=F*Math.exp(0.5*sA*sA*T), K3=F*Math.exp(-ninv(0.25)*s3*sq+0.5*s3*s3*T);
+  const K=x.K, Lg=Math.log, bs=(k,v)=>gkPrice(S,k,T,x.rd,x.rf,v,x.call), vg=k=>gkVega(S,k,T,x.rd,x.rf,sA);
+  const w1=vg(K)/vg(K1)*Lg(K2/K)*Lg(K3/K)/(Lg(K2/K1)*Lg(K3/K1));
+  const w3=vg(K)/vg(K3)*Lg(K/K1)*Lg(K/K2)/(Lg(K3/K1)*Lg(K3/K2));
+  return bs(K,sA)+w1*(bs(K1,s1)-bs(K1,sA))+w3*(bs(K3,s3)-bs(K3,sA));
+}
+const PRICERS={
+  flat:(x,S,dv,dT)=>gkPrice(S,x.K,x.T-dT,x.rd,x.rf,x.p.atm+dv,x.call),
+  ss:  (x,S,dv,dT)=>gkPrice(S,x.K,x.T-dT,x.rd,x.rf,x.sigK+dv,x.call),
+  sd:  (x,S,dv,dT)=>{ const T=x.T-dT, F=S*Math.exp((x.rd-x.rf)*T); return gkPrice(S,x.K,T,x.rd,x.rf,volAtStrike(x.c,x.K,F,T)+dv,x.call); },
+  vv:  (x,S,dv,dT)=>vvPrice(x,S,dv,x.T-dT),
+  sabr:(x,S,dv,dT)=>{ const s=ensureSabr(x), T=x.T-dT, g=Math.exp((x.rd-x.rf)*T), F=S*g, F0=x.S0*g;
+    const a=Math.max(1e-4,(s.a+s.rho*s.nu*(F-F0)/F0)*(1+dv/s.atm));
+    return gkPrice(S,x.K,T,x.rd,x.rf,haganVol(F,x.K,T,a,s.rho,s.nu),x.call); },
+};
+// Finite-difference greeks per model so every model is treated identically (closed-form GK is used only to cross-check).
+function greeks(model,x,S){
+  S=S??x.S0; const pr=PRICERS[model], P=(s,dv,dT)=>pr(x,s,dv,dT);
+  const h=S*1e-3, k=0.01, dd=Math.min(1/365,x.T*0.5), sc=(1/365)/dd;
+  const p0=P(S,0,0), pu=P(S+h,0,0), pd=P(S-h,0,0), vu=P(S,k,0), vd=P(S,-k,0);
+  const puv=P(S+h,k,0), pdv=P(S-h,k,0), pum=P(S+h,-k,0), pdm=P(S-h,-k,0);
+  const pt=P(S,0,dd), put=P(S+h,0,dd), pdt=P(S-h,0,dd);
+  const delta=(pu-pd)/(2*h);
+  return {S,T:x.T,p0,delta,gamma:(pu-2*p0+pd)/(h*h),vega:(vu-vd)/2,volga:vu-2*p0+vd,
+    vanna:((puv-pdv)-(pum-pdm))/(4*h),theta:(pt-p0)*sc,charm:((put-pdt)/(2*h)-delta)*sc};
+}
+
+/* ============================== market simulation ============================== */
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function gauss(r){ let u=0; while(u===0) u=r(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r()); }
+const YEAR=365*86400, DAY0=Date.UTC(2026,11,3)/1000, START_MIN=15*60+42, EVENT_MIN=13*60+30, NY_CUT=15*3600;
+const TENORS=[['1W',7],['2W',14],['1M',30],['2M',61],['3M',91],['6M',182],['9M',273],['1Y',365]].map(([k,d])=>({k,d,T:d/365}));
+const T1M=30/365;
+const PAIRS=[
+  {id:'EURUSD',name:'EUR/USD',desc:'Euro / US Dollar',base:'EUR',quote:'USD',S:1.1642,rd:0.0365,rf:0.0200,atm:7.05,slope:0.22,rr:0.12,bf:0.19,rrBeta:1.0,evStd:0.0034,pf:1e4,dp:5,kTick:0.0005,kDp:4,prints:260,medN:30e6,seed:11,premFor:false},
+  {id:'USDJPY',name:'USD/JPY',desc:'US Dollar / Japanese Yen',base:'USD',quote:'JPY',S:151.24,rd:0.0075,rf:0.0365,atm:9.8,slope:0.18,rr:-1.15,bf:0.27,rrBeta:1.3,evStd:0.0042,pf:100,dp:3,kTick:0.25,kDp:2,prints:300,medN:30e6,seed:23,premFor:true},
+  {id:'GBPUSD',name:'GBP/USD',desc:'British Pound / US Dollar',base:'GBP',quote:'USD',S:1.3384,rd:0.0365,rf:0.0375,atm:7.6,slope:0.20,rr:-0.38,bf:0.20,rrBeta:0.9,evStd:0.0030,pf:1e4,dp:5,kTick:0.0005,kDp:4,prints:140,medN:25e6,seed:37,premFor:false},
+  {id:'AUDUSD',name:'AUD/USD',desc:'Australian Dollar / US Dollar',base:'AUD',quote:'USD',S:0.6618,rd:0.0365,rf:0.0360,atm:9.0,slope:0.15,rr:-0.95,bf:0.24,rrBeta:1.1,evStd:0.0036,pf:1e4,dp:5,kTick:0.0005,kDp:4,prints:120,medN:25e6,seed:41,premFor:false},
+  {id:'USDCAD',name:'USD/CAD',desc:'US Dollar / Canadian Dollar',base:'USD',quote:'CAD',S:1.3812,rd:0.0225,rf:0.0365,atm:5.6,slope:0.25,rr:0.28,bf:0.16,rrBeta:0.8,evStd:0.0028,pf:1e4,dp:5,kTick:0.0005,kDp:4,prints:90,medN:25e6,seed:53,premFor:true},
+  {id:'USDCHF',name:'USD/CHF',desc:'US Dollar / Swiss Franc',base:'USD',quote:'CHF',S:0.7983,rd:0.0000,rf:0.0365,atm:7.4,slope:0.20,rr:-0.62,bf:0.22,rrBeta:0.9,evStd:0.0031,pf:1e4,dp:5,kTick:0.0005,kDp:4,prints:60,medN:20e6,seed:67,premFor:true},
+];
+const CAP_USD=250e6; // simulated dissemination cap
+function season(h){ if(h<1) return .45; if(h<6) return .7; if(h<7) return .9; if(h<12) return 1.25; if(h<16) return 1.45; if(h<17) return 1.1; if(h<21) return .75; return .45; }
+const surfCache=new WeakMap();
+function surfOf(cfg,st){
+  let s=surfCache.get(st); if(s) return s;
+  s=TENORS.map(tn=>{ const r=tn.T/T1M;
+    let atm=Math.max(1.5,cfg.atm+cfg.slope*Math.log(r)+st.L*Math.pow(r,-0.25))/100;
+    if(st.ev) atm=Math.sqrt(atm*atm+cfg.evStd*cfg.evStd*st.ev/tn.T);   // event variance in every expiry that spans 13:30
+    const rr25=(cfg.rr*Math.pow(r,0.12)+st.R*Math.pow(r,0.1))/100, bf25=Math.max(0.02,cfg.bf*Math.pow(r,0.18)+st.B)/100;
+    return {T:tn.T,atm,rr25,bf25,rr10:rr25*1.9,bf10:bf25*3.3}; });
+  surfCache.set(st,s); return s;
+}
+const usdPerBase=(cfg,S)=>cfg.base==='USD'?1:(cfg.quote==='USD'?S:1);
+function sigMin(cfg,st,m){ return cfg.atm/100*Math.max(0.4,1+st.L/cfg.atm)/Math.sqrt(260*1440)*season((m%1440)/60)/0.93; }
+function printRate(cfg,m){ return cfg.prints/1440*season(m/60)/0.93*(m>=EVENT_MIN&&m<EVENT_MIN+30?2.5:1); }
+function nextState(mkt,st,z,m){
+  const g=mkt.g, zc=Math.max(-6,Math.min(6,z)), cfg=mkt.cfg;
+  return {L:st.L*0.9985+0.0075*g()+0.006*(Math.abs(zc)-0.8)+(m===EVENT_MIN?0.3:0),
+          R:st.R*0.9985+0.004*g()+0.0045*zc*cfg.rrBeta,
+          B:st.B*0.9985+0.0012*g()+0.0012*(Math.abs(zc)-0.8), ev:m>=EVENT_MIN?0:1};
+}
+function buildMarket(cfg){
+  const r=mulberry32(cfg.seed), g=()=>gauss(r);
+  const mkt={cfg,r,g,days:[],min:[],prints:[],nextId:5200000+cfg.seed*7919,pkg:1};
+  const dates=[]; let t=DAY0;
+  while(dates.length<180){ t-=86400; const wd=new Date(t*1000).getUTCDay(); if(wd!==0&&wd!==6) dates.unshift(t); }
+  const spike=dates.length-58, sd=cfg.atm/100/Math.sqrt(260);
+  let st={L:0.4,R:0,B:0,ev:0}; const rets=[],sts=[],hl=[],flows=[];
+  for(let i=0;i<dates.length;i++){
+    let z=g(); if(i===spike) z=-3.2;
+    const sig=sd*Math.max(0.5,1+st.L/cfg.atm); rets.push(sig*z*0.95); hl.push([Math.abs(g()),Math.abs(g()),sig]);
+    const zc=Math.max(-4,Math.min(4,z));
+    st={L:0.965*st.L+0.2*g()+0.14*(Math.abs(zc)-0.8)+(i===spike?1.7:0),
+        R:0.965*st.R+0.07*g()+0.05*zc*cfg.rrBeta,
+        B:0.965*st.B+0.012*g()+0.012*(Math.abs(zc)-0.8)+(i===spike?0.08:0), ev:i===dates.length-1?1:0};
+    sts.push(st);
+    flows.push(cfg.prints*cfg.medN*1.57/1e6*Math.max(0.3,1+0.3*g()+Math.max(0,st.L)/cfg.atm*2)*usdPerBase(cfg,cfg.S));
+  }
+  const closes=new Array(dates.length); let c=cfg.S;
+  for(let i=dates.length-1;i>=0;i--){ closes[i]=c; c=c/Math.exp(rets[i]); }
+  for(let i=0;i<dates.length;i++){ const o=i?closes[i-1]:c, cl=closes[i], [a,b,sig]=hl[i];
+    mkt.days.push({t:dates[i],o,h:Math.max(o,cl)*(1+a*sig*0.45),l:Math.min(o,cl)*(1-b*sig*0.45),c:cl,st:sts[i],flow:flows[i]}); }
+  mkt.prevSt=sts[sts.length-1]; mkt.prevClose=cfg.S;
+  let S=cfg.S; st=mkt.prevSt;
+  for(let m=0;m<START_MIN;m++){
+    const sm=sigMin(cfg,st,m); let z=g(), ret=sm*z;
+    if(m===EVENT_MIN){ ret+=(cfg.quote==='USD'?-1:1)*(0.9+0.5*r())*cfg.evStd; z=ret/sm; }
+    const o=S, cl=S*Math.exp(ret), tt=DAY0+m*60;
+    const ns=nextState(mkt,st,z,m);
+    mkt.min.push({t:tt,o,h:Math.max(o,cl)*(1+Math.abs(g())*sm*0.6),l:Math.min(o,cl)*(1-Math.abs(g())*sm*0.6),c:cl,st:ns});
+    const lam=printRate(cfg,m); let k=r()<lam?1:0; if(r()<lam*lam*0.5) k++;
+    for(let j=0;j<k;j++){ const sec=Math.floor(r()*60); genTrade(mkt,tt+sec,(o+(cl-o)*sec/60)*(1+sm*0.15*g()),st); }
+    S=cl; st=ns;
+  }
+  mkt.lastSt=st; mkt.cur={t:DAY0+START_MIN*60,o:S,h:S,l:S,c:S};
+  return mkt;
+}
+function pickW(w,r){ let u=r()*w.reduce((a,b)=>a+b,0); for(let i=0;i<w.length;i++){ u-=w[i]; if(u<=0) return i; } return w.length-1; }
+const roundTo=(v,tick)=>Math.round(v/tick)*tick;
+function genTrade(mkt,t,Sx,st){
+  const {cfg,r,g}=mkt, u=r(), kind=u<0.10?'RR':u<0.16?'STRD':'OUTRIGHT';
+  const tn=TENORS[pickW([.12,.10,.25,.12,.18,.12,.04,.07],r)];
+  const days=Math.max(1,Math.round(tn.d*(0.85+0.3*r())));
+  const exp=Math.floor(t/86400)*86400+days*86400+NY_CUT, T=(exp-t)/YEAR;
+  const surf=surfOf(cfg,st), p=pillarsAtT(surf,T), c=smileCoeffs(p), F=Sx*Math.exp((cfg.rd-cfg.rf)*T);
+  let N=Math.exp(Math.log(cfg.medN)+0.95*g()); N=N<10e6?Math.max(1e6,roundTo(N,1e6)):roundTo(N,5e6);
+  const legs=[];
+  if(kind==='RR'){ const d=r()<0.65?0.25:0.10; legs.push({x:d-0.5,call:true},{x:0.5-d,call:false}); }
+  else if(kind==='STRD'){ legs.push({x:0,call:true,same:true},{x:0,call:false,same:true}); }
+  else { const v=r(); let ax=v<0.3?0:v<0.62?0.25:v<0.76?0.40:0.05+0.4*r(); const otmCall=r()<0.5; let x=otmCall?-ax:ax; let call=ax===0?r()<0.5:otmCall; if(r()<0.08) call=!call; legs.push({x,call}); }
+  const pkg=legs.length>1?('P'+(mkt.pkg++)):null;
+  let Kst=null;
+  for(const L of legs){
+    let K=roundTo(strikeAtX(c,L.x,F,T),cfg.kTick); if(L.same){ Kst=Kst??K; K=Kst; }
+    const vt=volAtStrike(c,K,F,T)+0.0008*g()+(r()<0.5?1:-1)*(0.0005+0.0012*r());
+    const px=gkPrice(Sx,K,T,cfg.rd,cfg.rf,vt,L.call);
+    let Nr=N, capped=false; const usd=N*usdPerBase(cfg,Sx);
+    if(usd>CAP_USD){ Nr=roundTo(CAP_USD/usdPerBase(cfg,Sx),1e6); capped=true; }
+    const premCcy=cfg.premFor?cfg.base:cfg.quote, prem=cfg.premFor?px/Sx*Nr:px*Nr;
+    const inv=r()<0.06;
+    const raw={dissId:mkt.nextId++, t, style:'EURO', exp, premCcy, prem:Math.round(prem), capped, pkg,
+      leg1:inv?{ccy:cfg.quote,amt:Math.round(Nr*K)}:{ccy:cfg.base,amt:Nr}, leg2:inv?{ccy:cfg.base,amt:Nr}:{ccy:cfg.quote,amt:Math.round(Nr*K)},
+      strike:inv?1/K:K, optType:(inv?!L.call:L.call)?'C':'P'};
+    mkt.prints.push(normalize(mkt,raw));
+  }
+}
+function stateAt(mkt,t){ const m=Math.floor((t-DAY0)/60); if(m<=0) return mkt.prevSt; return m-1<mkt.min.length?mkt.min[m-1].st:mkt.lastSt; }
+function spotAt(mkt,t){ const m=Math.floor((t-DAY0)/60); return m<mkt.min.length?mkt.min[m].c:mkt.cur.c; }
+// SDR record → normalized option: orient to the pair's base ccy, convert premium to quote-ccy per unit base, solve IV against minute spot.
+function normalize(mkt,raw){
+  const cfg=mkt.cfg, inv=raw.leg1.ccy!==cfg.base;
+  const K=inv?1/raw.strike:raw.strike, call=inv?raw.optType!=='C':raw.optType==='C';
+  const N=inv?raw.leg2.amt:raw.leg1.amt, Sx=spotAt(mkt,raw.t), T=(raw.exp-raw.t)/YEAR;
+  const pxDom=raw.premCcy===cfg.quote?raw.prem/N:raw.prem/N*Sx;
+  const iv=impliedVol(pxDom,Sx,K,T,cfg.rd,cfg.rf,call);
+  const p=pillarsAtT(surfOf(cfg,stateAt(mkt,raw.t)),T), c=smileCoeffs(p), F=Sx*Math.exp((cfg.rd-cfg.rf)*T);
+  const sv=volAtStrike(c,K,F,T), v=Number.isFinite(iv)?iv:sv;
+  const cd=Ncdf((Math.log(F/K)+0.5*v*v*T)/(v*Math.sqrt(T)));
+  return {id:raw.dissId,t:raw.t,K,call,N,usdN:N*usdPerBase(cfg,Sx),exp:raw.exp,T,iv,sv,edge:(iv-sv)*100,cd,Sx,
+    capped:raw.capped,pkg:raw.pkg,inv,raw,tb:nearestTenor(T)};
+}
+function nearestTenor(T){ let b=0,bd=1e9; TENORS.forEach((tn,i)=>{ const d=Math.abs(Math.log(T/tn.T)); if(d<bd){bd=d;b=i;} }); return b; }
+
+const SIM={nowT:DAY0+START_MIN*60, mk:{}};
+PAIRS.forEach(cfg=>{ SIM.mk[cfg.id]=buildMarket(cfg); });
+
+// live: one tick per second of simulated time; bars close every 60 s
+function tickMarket(mkt){
+  const cfg=mkt.cfg, m=Math.floor((mkt.cur.t-DAY0)/60), sm=sigMin(cfg,mkt.lastSt,m);
+  const cu=mkt.cur; cu.c*=Math.exp(sm/Math.sqrt(60)*mkt.g()); cu.h=Math.max(cu.h,cu.c); cu.l=Math.min(cu.l,cu.c);
+  let newPrint=false;
+  if(mkt.r()<printRate(cfg,m)/60){ const n0=mkt.prints.length; genTrade(mkt,SIM.nowT,cu.c,mkt.lastSt); for(let i=n0;i<mkt.prints.length;i++) mkt.prints[i].fresh=true; newPrint=true; }
+  let rolled=false;
+  if(SIM.nowT>=cu.t+60){
+    const z=Math.log(cu.c/cu.o)/sm, ns=nextState(mkt,mkt.lastSt,z,m);
+    mkt.min.push({t:cu.t,o:cu.o,h:cu.h,l:cu.l,c:cu.c,st:ns}); mkt.lastSt=ns;
+    mkt.cur={t:cu.t+60,o:cu.c,h:cu.c,l:cu.c,c:cu.c}; rolled=true;
+  }
+  return {rolled,newPrint};
+}
+
+/* ============================== formatting ============================== */
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const pad=n=>String(n).padStart(2,'0');
+const hhmm=t=>{ const d=new Date(t*1000); return pad(d.getUTCHours())+':'+pad(d.getUTCMinutes()); };
+const hhmmss=t=>{ const d=new Date(t*1000); return hhmm(t)+':'+pad(d.getUTCSeconds()); };
+const dmy=t=>{ const d=new Date(t*1000); return pad(d.getUTCDate())+' '+MON[d.getUTCMonth()]+(d.getUTCFullYear()!==2026?' '+String(d.getUTCFullYear()).slice(2):''); };
+const MINUS='−';
+const fx=(v,d=2)=>Number.isFinite(v)?(v<0?MINUS:'')+Math.abs(v).toFixed(d):'—';
+const fs=(v,d=2)=>Number.isFinite(v)?(v>0?'+':v<0?MINUS:'')+Math.abs(v).toFixed(d):'—';
+function famt(v){ if(!Number.isFinite(v)) return '—'; const a=Math.abs(v); let s;
+  if(a>=1e9) s=(a/1e9).toFixed(2)+'bn'; else if(a>=1e6) s=(a/1e6).toFixed(2)+'m'; else if(a>=1e3) s=(a/1e3).toFixed(1)+'k'; else s=a.toFixed(0);
+  return (v<0?MINUS:'')+s; }
+const tenorLabel=days=>days<=10?days+'D':days<=25?Math.round(days/7)+'W':days<=330?Math.round(days/30.4)+'M':(days/365).toFixed(1).replace('.0','')+'Y';
+const esc=s=>String(s).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+
+/* ============================== state ============================== */
+const TF={'1m':{min:1},'5m':{min:5},'15m':{min:15},'1H':{min:60},'1D':{daily:true}};
+const GREEKS=[
+  {k:'dS',   label:'Delta, spot (%)',            d:1, f:(g)=>g.delta*100},
+  {k:'dPA',  label:'Delta, premium-adj. (%)',    d:1, f:(g)=>(g.delta-g.p0/g.S)*100},
+  {k:'gam',  label:'Gamma (Δ% per 1% spot)',     d:2, f:(g)=>g.gamma*g.S},
+  {k:'vega', label:'Vega (quote ccy per vol pt)',amt:true, f:(g,N)=>g.vega*N},
+  {k:'vanna',label:'Vanna (Δ% per vol pt)',      d:2, f:(g)=>g.vanna*100},
+  {k:'volga',label:'Volga (vega per vol pt)',    amt:true, f:(g,N)=>g.volga*N},
+  {k:'theta',label:'Theta (quote ccy per day)',  amt:true, f:(g,N)=>g.theta*N},
+  {k:'pips', label:'Premium (pips)',             d:1, f:(g,N,cfg)=>g.p0*cfg.pf},
+];
+const S={pair:'EURUSD',tf:'5m',tenor:'1M',asOf:null,playing:false,tabL:'surface',tabR:'smile',greek:'dS',
+  models:{flat:true,ss:true,sd:true,vv:true,sabr:true},changeRef:1,surfPrints:true,modelFits:true,focus:null,hoverT:null};
+const M=()=>SIM.mk[S.pair];
+const C=()=>M().cfg;
+const isDaily=()=>!!TF[S.tf].daily;
+const tenorIdx=()=>TENORS.findIndex(t=>t.k===S.tenor);
+const maxIdx=()=>isDaily()?M().days.length:M().min.length;
+const curIdx=()=>S.asOf===null?maxIdx():Math.min(S.asOf,maxIdx());
+function liveSnap(mkt){ return {t:SIM.nowT,S:mkt.cur.c,st:mkt.lastSt,live:true}; }
+function snapAt(idx,daily=isDaily(),mkt=M()){
+  if(daily){ if(idx>=mkt.days.length) return liveSnap(mkt); const d=mkt.days[Math.max(0,idx)]; return {t:d.t+22*3600,S:d.c,st:d.st,day:true}; }
+  if(idx>=mkt.min.length) return liveSnap(mkt); const m=mkt.min[Math.max(0,idx)]; return {t:m.t+60,S:m.c,st:m.st};
+}
+const asOfSnap=()=>snapAt(curIdx());
+const prevCloseSnap=(mkt=M())=>{ const d=mkt.days[mkt.days.length-1]; return {t:d.t+22*3600,S:d.c,st:d.st,day:true}; };
+function refs(){
+  const i=curIdx(), mkt=M();
+  if(isDaily()) return [{label:'1D earlier',snap:snapAt(i-1)},{label:'1W earlier',snap:snapAt(i-5)},{label:'1M earlier',snap:snapAt(i-21)}];
+  return [{label:'1h earlier',snap:snapAt(i-60)},{label:'Prior close',snap:prevCloseSnap()},{label:'1W ago',snap:snapAt(mkt.days.length-5,true)}];
+}
+function defaultFocus(){
+  const mkt=M(), ps=mkt.prints.filter(p=>p.t<=SIM.nowT&&Number.isFinite(p.iv));
+  if(ps.length){ const p=ps.reduce((a,b)=>b.usdN>a.usdN?b:a); return {call:p.call,K:p.K,exp:p.exp,N:p.N,printId:p.id}; }
+  return atmFocus(true,'1M',50e6);
+}
+function atmFocus(call,tk,N){
+  const tn=TENORS.find(t=>t.k===tk), exp=DAY0+tn.d*86400+NY_CUT, sn=asOfSnap(), T=(exp-sn.t)/YEAR;
+  const p=pillarsAtT(surfOf(C(),sn.st),T), F=sn.S*Math.exp((C().rd-C().rf)*T);
+  return {call,K:roundTo(F*Math.exp(0.5*p.atm*p.atm*T),C().kTick),exp,N,printId:null};
+}
+function makeCtx(sn,f,warm){
+  const cfg=C(), T=(f.exp-sn.t)/YEAR; if(T<1/YEAR*3600) return null;
+  const p=pillarsAtT(surfOf(cfg,sn.st),T), c=smileCoeffs(p), F0=sn.S*Math.exp((cfg.rd-cfg.rf)*T);
+  return {S0:sn.S,K:f.K,T,rd:cfg.rd,rf:cfg.rf,call:f.call,p,c,F0,sigK:volAtStrike(c,f.K,F0,T),sabr:null,warm};
+}
+
+/* ============================== theme ============================== */
+let TOK={};
+function isDark(){ const a=document.documentElement.getAttribute('data-theme'); if(a==='dark') return true; if(a==='light') return false; return !matchMedia('(prefers-color-scheme: light)').matches; }
+function readTokens(){ const cs=getComputedStyle(document.documentElement);
+  ['bg','surface','surface-2','surface-3','hair','border','ink','ink-2','muted','up','down','good','s1','s2','s3','s4','s5'].forEach(k=>TOK[k]=cs.getPropertyValue('--'+k).trim());
+  TOK.dark=isDark(); }
+function hexA(hex,a){ const h=hex.replace('#',''); const n=parseInt(h.length===3?h.split('').map(c=>c+c).join(''):h,16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
+const SEQ_L=['#cde2fb','#9ec5f4','#6da7ec','#3987e5','#256abf','#184f95','#0d366b'];
+const seqScale=()=>{ const s=TOK.dark?SEQ_L.slice().reverse():SEQ_L; return s.map((c,i)=>[i/(s.length-1),c]); };
+const divScale=()=>TOK.dark?[[0,'#5598e7'],[0.25,'#2b4f80'],[0.5,'#383835'],[0.75,'#7f3a39'],[1,'#e66767']]
+                            :[[0,'#256abf'],[0.25,'#9ec5f4'],[0.5,'#f0efec'],[0.75,'#f2a3a2'],[1,'#c43a39']];
+const mc=id=>TOK[MODELS.find(m=>m.id===id).tok];
+
+/* ============================== main chart ============================== */
+const host=$('chartHost');
+const chart=LW.createChart(host,{autoSize:true,
+  layout:{attributionLogo:true,fontFamily:'JetBrains Mono, ui-monospace, monospace',fontSize:10.5},
+  crosshair:{mode:LW.CrosshairMode.Normal},
+  timeScale:{timeVisible:true,secondsVisible:false,rightOffset:6,barSpacing:6},
+  rightPriceScale:{minimumWidth:64}});
+const sCandle=chart.addSeries(LW.CandlestickSeries,{borderVisible:false},0);
+const sFlow=chart.addSeries(LW.HistogramSeries,{priceFormat:{type:'price',precision:0,minMove:1},lastValueVisible:false,priceLineVisible:false},1);
+const sAtm=chart.addSeries(LW.AreaSeries,{lineWidth:2,priceFormat:{type:'price',precision:2,minMove:0.01},priceLineVisible:false,crosshairMarkerRadius:3},2);
+const sRR=chart.addSeries(LW.LineSeries,{lineWidth:2,priceFormat:{type:'price',precision:2,minMove:0.01},priceLineVisible:false,crosshairMarkerRadius:3},3);
+const sBF=chart.addSeries(LW.LineSeries,{lineWidth:2,priceFormat:{type:'price',precision:2,minMove:0.01},priceLineVisible:false,lastValueVisible:false,crosshairMarkerRadius:3},3);
+const sG={}; MODELS.forEach(m=>{ sG[m.id]=chart.addSeries(LW.LineSeries,{lineWidth:2,lastValueVisible:false,priceLineVisible:false,crosshairMarkerRadius:3},4); });
+const markersApi=LW.createSeriesMarkers(sCandle,[]);
+let BARS=[], GSER={};
+function applyChartTheme(){
+  chart.applyOptions({layout:{background:{type:'solid',color:TOK.surface},textColor:TOK.muted,panes:{separatorColor:TOK.border,separatorHoverColor:TOK['surface-3']}},
+    grid:{vertLines:{color:TOK.hair},horzLines:{color:TOK.hair}},
+    crosshair:{vertLine:{color:TOK.muted,labelBackgroundColor:TOK['surface-3']},horzLine:{color:TOK.muted,labelBackgroundColor:TOK['surface-3']}},
+    timeScale:{borderColor:TOK.border},rightPriceScale:{borderColor:TOK.border}});
+  sCandle.applyOptions({upColor:TOK.up,downColor:TOK.down,wickUpColor:TOK.up,wickDownColor:TOK.down});
+  sFlow.applyOptions({color:hexA(TOK['ink-2'],0.45)});
+  sAtm.applyOptions({lineColor:TOK.ink,topColor:hexA(TOK.ink,0.14),bottomColor:hexA(TOK.ink,0.0)});
+  sRR.applyOptions({color:TOK.ink}); sBF.applyOptions({color:TOK.muted});
+  MODELS.forEach(m=>sG[m.id].applyOptions({color:TOK[m.tok]}));
+}
+function buildBars(){
+  const mkt=M(), cfg=C(), ps=mkt.prints;
+  if(isDaily()){
+    const out=mkt.days.map(d=>({time:d.t,o:d.o,h:d.h,l:d.l,c:d.c,st:d.st,flow:d.flow,calls:0,puts:0}));
+    const all=mkt.min.concat([mkt.cur]); let h=-Infinity,l=Infinity; all.forEach(b=>{h=Math.max(h,b.h);l=Math.min(l,b.l);});
+    out.push({time:DAY0,o:mkt.prevClose,h,l,c:mkt.cur.c,st:mkt.lastSt,flow:ps.reduce((a,p)=>a+p.usdN,0)/1e6,calls:0,puts:0,today:true});
+    return out;
+  }
+  const step=TF[S.tf].min*60, out=[], byT=new Map();
+  const src=mkt.min.concat([{...mkt.cur,st:mkt.lastSt}]);
+  for(const x of src){ const bt=DAY0+Math.floor((x.t-DAY0)/step)*step; let b=byT.get(bt);
+    if(!b){ b={time:bt,o:x.o,h:x.h,l:x.l,c:x.c,st:x.st,flow:0,calls:0,puts:0,cN:0,pN:0,list:[]}; byT.set(bt,b); out.push(b); }
+    else { b.h=Math.max(b.h,x.h); b.l=Math.min(b.l,x.l); b.c=x.c; b.st=x.st; } }
+  for(const p of ps){ const bt=DAY0+Math.floor((p.t-DAY0)/step)*step, b=byT.get(bt); if(!b) continue;
+    b.flow+=p.usdN/1e6; if(p.call){b.calls++;b.cN+=p.usdN;} else {b.puts++;b.pN+=p.usdN;} b.list.push(p); }
+  return out;
+}
+const barTimeOf=t=>{ if(isDaily()){ const i=curIdx(); return i>=M().days.length?DAY0:M().days[i].t; } const step=TF[S.tf].min*60; return DAY0+Math.floor((t-1-DAY0)/step)*step; };
+function updateMarkers(){
+  if(isDaily()){ markersApi.setMarkers([]); return; }
+  const out=[], f=S.focus, sz=n=>Math.max(0.4,Math.min(1.8,Math.sqrt(n/120e6)));
+  const single=TF[S.tf].min===1;
+  for(const b of BARS){
+    if(single){ for(const p of b.list) out.push({time:b.time,position:p.call?'aboveBar':'belowBar',shape:p.call?'circle':'square',color:(f&&f.printId===p.id)?TOK.ink:(p.call?TOK.s1:TOK.s2),size:sz(p.usdN)}); }
+    else { if(b.calls) out.push({time:b.time,position:'aboveBar',shape:'circle',color:TOK.s1,size:sz(b.cN)}); if(b.puts) out.push({time:b.time,position:'belowBar',shape:'square',color:TOK.s2,size:sz(b.pN)});
+      if(f&&f.printId&&b.list.some(p=>p.id===f.printId)){ const p=b.list.find(q=>q.id===f.printId); out.push({time:b.time,position:p.call?'aboveBar':'belowBar',shape:p.call?'circle':'square',color:TOK.ink,size:0.8,text:'focus'}); } }
+  }
+  const evT=DAY0+Math.floor(EVENT_MIN*60/(TF[S.tf].min*60))*TF[S.tf].min*60;
+  out.push({time:evT,position:'aboveBar',shape:'arrowDown',color:TOK.muted,text:'US data 13:30',size:0.7});
+  out.sort((a,b)=>a.time-b.time); markersApi.setMarkers(out);
+}
+const atmOf=(st,ti)=>surfOf(C(),st)[ti].atm*100;
+function loadChart(fit){
+  const cfg=C(), ti=tenorIdx(); BARS=buildBars();
+  sCandle.applyOptions({priceFormat:{type:'price',precision:cfg.dp,minMove:Math.pow(10,-cfg.dp)}});
+  sCandle.setData(BARS.map(b=>({time:b.time,open:b.o,high:b.h,low:b.l,close:b.c})));
+  sFlow.setData(BARS.map(b=>({time:b.time,value:b.flow})));
+  sAtm.setData(BARS.map(b=>({time:b.time,value:atmOf(b.st,ti)})));
+  sRR.setData(BARS.map(b=>({time:b.time,value:surfOf(cfg,b.st)[ti].rr25*100})));
+  sBF.setData(BARS.map(b=>({time:b.time,value:surfOf(cfg,b.st)[ti].bf25*100})));
+  updateMarkers();
+  if(fit){ if(isDaily()) chart.timeScale().setVisibleLogicalRange({from:BARS.length-130,to:BARS.length+4}); else chart.timeScale().fitContent(); }
+}
+function computeGreekSeries(){
+  const f=S.focus, gk=GREEKS.find(g=>g.k===S.greek), cfg=C(), mkt=M(), out={}; MODELS.forEach(m=>out[m.id]=new Map());
+  const pts=[];
+  if(isDaily()){ mkt.days.forEach((d,i)=>pts.push({time:d.t,sn:snapAt(i,true)})); pts.push({time:DAY0,sn:liveSnap(mkt)}); }
+  else { const step=Math.max(5,TF[S.tf].min); for(let i=0;i<mkt.min.length;i+=step){ pts.push({time:mkt.min[i].t,sn:snapAt(Math.min(i+step-1,mkt.min.length))}); }
+    pts.push({time:DAY0+Math.floor((mkt.cur.t-DAY0)/(TF[S.tf].min*60))*TF[S.tf].min*60,sn:liveSnap(mkt)}); }
+  let warm=null;
+  for(const pt of pts){ const x=makeCtx(pt.sn,f,warm); if(!x) continue;
+    for(const m of MODELS){ if(!S.models[m.id]) continue; const g=greeks(m.id,x); out[m.id].set(pt.time,gk.f(g,f.N,cfg)); }
+    if(x.sabr) warm=x.sabr; }
+  GSER=out;
+  MODELS.forEach(m=>{ const arr=[...out[m.id].entries()].sort((a,b)=>a[0]-b[0]).map(([time,value])=>({time,value}));
+    sG[m.id].setData(S.models[m.id]?arr:[]);
+    sG[m.id].applyOptions({priceFormat:gk.amt?{type:'custom',formatter:famt,minMove:1}:{type:'price',precision:gk.d,minMove:Math.pow(10,-gk.d)}}); });
+}
+let panesSized=false;
+function sizePanes(){
+  const panes=chart.panes(); if(panes.length<5) return;
+  const H=host.clientHeight-(chart.timeScale().height()||28), hs=[0,46,60,60,86], rest=H-hs.slice(1).reduce((a,b)=>a+b,0)-4;
+  panes[0].setHeight(Math.max(120,rest)); for(let i=1;i<5;i++) panes[i].setHeight(hs[i]); panesSized=true; placeLegends();
+}
+function placeLegends(){
+  const panes=chart.panes(), hostTop=host.getBoundingClientRect().top; let top=0;
+  panes.forEach((p,i)=>{ const el=$('lg'+i); if(!el) return; const pe=p.getHTMLElement&&p.getHTMLElement();
+    const y=pe?pe.getBoundingClientRect().top-hostTop:top; el.style.top=(y+(i===0?6:3))+'px'; top+=p.getHeight()+1; });
+  placeAsOf();
+}
+function placeAsOf(){
+  const line=$('asofLine'), sn=asOfSnap(), x=chart.timeScale().timeToCoordinate(barTimeOf(sn.t));
+  if(x===null){ line.hidden=true; return; }
+  line.hidden=false; line.style.left=x+'px'; line.style.height=(host.clientHeight-(chart.timeScale().height()||28))+'px';
+  $('asofTag').textContent=sn.live?'live':(isDaily()?dmy(sn.t-22*3600):hhmm(sn.t));
+}
+function barAt(time){ let lo=0,hi=BARS.length-1; while(lo<hi){ const mid=(lo+hi+1)>>1; if(BARS[mid].time<=time) lo=mid; else hi=mid-1; } return BARS[lo]; }
+function updateLegends(){
+  const cfg=C(), ti=tenorIdx(), t=S.hoverT??barTimeOf(asOfSnap().t), b=barAt(t); if(!b) return;
+  const d=cfg.dp, chg=(b.c/b.o-1)*100;
+  $('lgOhlc').innerHTML=`<span>O</span><b>${b.o.toFixed(d)}</b><span>H</span><b>${b.h.toFixed(d)}</b><span>L</span><b>${b.l.toFixed(d)}</b><span>C</span><b>${b.c.toFixed(d)}</b><b class="${chg>=0?'upc':'dnc'}">${fs(chg,2)}%</b>`;
+  $('lgFlow').textContent=famt(b.flow*1e6).replace(/m$/,'')+(b.flow>=1000?'':'');
+  $('lgFlow').textContent=b.flow>=1000?(b.flow/1000).toFixed(2)+'bn':b.flow.toFixed(0);
+  const sf=surfOf(cfg,b.st)[ti];
+  $('lgAtm').textContent=(sf.atm*100).toFixed(2)+'%'; $('lgRR').textContent=fs(sf.rr25*100,2); $('lgBF').textContent=fx(sf.bf25*100,2);
+  const gk=GREEKS.find(g=>g.k===S.greek);
+  $('lgModels').innerHTML=MODELS.filter(m=>S.models[m.id]).map(m=>{ let v=GSER[m.id]&&GSER[m.id].get(nearestKey(GSER[m.id],t));
+    return `<span class="mval"><i style="background:${TOK[m.tok]}"></i>${m.short} <span class="v">${v===undefined?'—':gk.amt?famt(v):fx(v,gk.d)}</span></span>`; }).join(' ');
+}
+function nearestKey(map,t){ let best=null; for(const k of map.keys()){ if(k<=t) best=k; else break; } return best; }
+
+chart.subscribeCrosshairMove(p=>{ S.hoverT=p&&p.time!==undefined?p.time:null; updateLegends(); });
+chart.subscribeClick(p=>{ if(!p||p.time===undefined) return; stopPlay();
+  if(isDaily()){ const i=M().days.findIndex(d=>d.time===p.time||d.t===p.time); S.asOf=i<0?null:i; }
+  else { const idx=(p.time-DAY0)/60+TF[S.tf].min-1; S.asOf=idx>=M().min.length?null:idx; }
+  invalidate({asof:true}); });
+chart.timeScale().subscribeVisibleLogicalRangeChange(()=>placeAsOf());
+new ResizeObserver(()=>{ if(!panesSized) sizePanes(); placeLegends(); }).observe(host);
+host.addEventListener('mouseup',()=>setTimeout(placeLegends,30));
+
+/* ============================== plotly panels ============================== */
+const PCFG={displayModeBar:false,responsive:true};
+const fontMono='JetBrains Mono, ui-monospace, monospace';
+function lay(extra){ return Object.assign({paper_bgcolor:TOK.surface,plot_bgcolor:TOK.surface,font:{family:'Inter, system-ui, sans-serif',size:11,color:TOK['ink-2']},
+  margin:{l:52,r:14,t:6,b:38},showlegend:false,hovermode:'closest',
+  hoverlabel:{bgcolor:TOK['surface-3'],bordercolor:TOK.border,font:{family:fontMono,size:11,color:TOK.ink}}},extra); }
+function ax(extra){ return Object.assign({gridcolor:TOK.hair,linecolor:TOK.border,zerolinecolor:TOK.border,tickfont:{family:fontMono,size:10,color:TOK.muted},
+  title:{font:{size:11,color:TOK['ink-2']},standoff:6},automargin:true,showspikes:false},extra); }
+function ax3(extra){ return Object.assign({backgroundcolor:TOK.surface,showbackground:true,gridcolor:TOK.border,zerolinecolor:TOK.border,linecolor:TOK.border,
+  tickfont:{family:fontMono,size:9.5,color:TOK.muted},title:{font:{size:10.5,color:TOK['ink-2']}},showspikes:false},extra); }
+const DX=[]; for(let i=0;i<19;i++) DX.push(0.95-0.05*i);           // call delta grid: 10ΔP … 10ΔC, strikes ascending
+const DTICK={tickvals:[1,4,9,14,17],ticktext:['10ΔP','25ΔP','ATM','25ΔC','10ΔC']};
+const TTICK={tickvals:TENORS.map((_,i)=>i),ticktext:TENORS.map(t=>t.k)};
+function surfGrid(st){ const s=surfOf(C(),st); return s.map(p=>{ const c=smileCoeffs(p); return DX.map(d=>smileAtX(c,d-0.5)*100); }); }
+function tenorPos(T){ const lt=Math.log(T); if(T<=TENORS[0].T) return 0; for(let i=0;i<TENORS.length-1;i++){ const a=Math.log(TENORS[i].T),b=Math.log(TENORS[i+1].T); if(lt<=b) return i+(lt-a)/(b-a); } return TENORS.length-1; }
+const rangeCache={};
+function volRange(){
+  const key=S.pair+(isDaily()?'D':'I'); if(rangeCache[key]) return rangeCache[key];
+  const mkt=M(), sts=isDaily()?mkt.days.map(d=>d.st):mkt.min.filter((_,i)=>i%30===0).map(m=>m.st).concat([mkt.prevSt,mkt.lastSt]);
+  let lo=Infinity,hi=-Infinity; sts.forEach(st=>surfGrid(st).forEach(r=>r.forEach(v=>{lo=Math.min(lo,v);hi=Math.max(hi,v);})));
+  return rangeCache[key]=[Math.floor(lo*4)/4,Math.ceil(hi*4)/4];
+}
+function visiblePrints(){ const sn=asOfSnap(); if(isDaily()&&!sn.live) return []; return M().prints.filter(p=>p.t<=sn.t); }
+function printHover(p){ const cfg=C(); return `${hhmm(p.t)} · ${cfg.base} ${p.call?'call':'put'} ${p.K.toFixed(cfg.kDp)} · ${dmy(p.exp)}<br>${cfg.base} ${famt(p.N)}${p.capped?'+':''} · IV ${fx(p.iv*100,2)}% (${fs(p.edge,2)} vs surf)`; }
+const timeLbl=sn=>sn.live?'live':(sn.day?dmy(sn.t-22*3600)+' close':hhmm(sn.t)+' UTC');
+
+function renderSurface(el){
+  const sn=asOfSnap(), z=surfGrid(sn.st), [lo,hi]=volRange(), cfg=C();
+  const text=z.map((row,ti)=>row.map((v,i)=>`${TENORS[ti].k} · ${Math.round(DX[i]*100)}Δ call<br>${v.toFixed(2)}%`));
+  const data=[{type:'surface',x:DX.map((_,i)=>i),y:TENORS.map((_,i)=>i),z,cmin:lo,cmax:hi,colorscale:seqScale(),text,hoverinfo:'text',
+    lighting:{ambient:0.78,diffuse:0.45,specular:0.06,roughness:0.9},
+    contours:{x:{show:true,start:0,end:18,size:1,color:hexA(TOK.surface,0.45),width:1},y:{show:true,start:0,end:7,size:1,color:hexA(TOK.surface,0.45),width:1},z:{show:false}},
+    colorbar:{thickness:8,len:0.62,x:1.0,outlinewidth:0,tickfont:{family:fontMono,size:9.5,color:TOK.muted},title:{text:'vol %',font:{size:10,color:TOK['ink-2']}}}}];
+  if(S.surfPrints){ const ps=visiblePrints().filter(p=>Number.isFinite(p.iv));
+    for(const call of [true,false]){ const q=ps.filter(p=>p.call===call);
+      data.push({type:'scatter3d',mode:'markers',x:q.map(p=>Math.max(0,Math.min(18,(0.95-p.cd)/0.05))),y:q.map(p=>tenorPos(p.T)),z:q.map(p=>p.iv*100),
+        text:q.map(printHover),hoverinfo:'text',marker:{size:3.2,color:call?TOK.s1:TOK.s2,symbol:call?'circle':'square',line:{width:0}}}); } }
+  PL.react(el,data,lay({margin:{l:0,r:0,t:0,b:0},uirevision:'surf'+S.pair,
+    scene:{xaxis:ax3({title:{text:'delta'},...DTICK}),yaxis:ax3({title:{text:'tenor'},...TTICK}),zaxis:ax3({title:{text:'vol %'},range:[lo,hi]}),
+      camera:{eye:{x:-1.25,y:-1.45,z:0.62}},aspectmode:'manual',aspectratio:{x:1.35,y:1.45,z:0.7},bgcolor:TOK.surface}}),PCFG);
+  $('subL').innerHTML=`<span class="ttl">${cfg.name} implied vol</span><span class="dim">delta × tenor · ${timeLbl(sn)}</span>
+    <span class="ramp" style="background:linear-gradient(90deg,${seqScale().map(s=>s[1]).join(',')})" title="Sequential: low to high vol"></span><span class="dim num">${lo.toFixed(2)}–${hi.toFixed(2)}%</span>
+    <button class="toggle" id="tgPrints" aria-pressed="${S.surfPrints}"><i style="background:${TOK.s1}"></i>SDR prints on surface</button>`;
+  $('tgPrints').onclick=()=>{ S.surfPrints=!S.surfPrints; invalidate({panels:true}); };
+}
+function renderChange(el){
+  const sn=asOfSnap(), rs=refs(), ref=rs[S.changeRef], a=surfGrid(sn.st), b=surfGrid(ref.snap.st);
+  const z=a.map((r,i)=>r.map((v,j)=>v-b[i][j])); let m=0; z.forEach(r=>r.forEach(v=>m=Math.max(m,Math.abs(v)))); m=Math.max(0.25,Math.ceil(m*4)/4);
+  const text=z.map((row,ti)=>row.map((v,i)=>`${TENORS[ti].k} · ${Math.round(DX[i]*100)}Δ call<br>${fs(v,2)} vol pts`));
+  PL.react(el,[{type:'surface',x:DX.map((_,i)=>i),y:TENORS.map((_,i)=>i),z,cmin:-m,cmax:m,colorscale:divScale(),text,hoverinfo:'text',
+    lighting:{ambient:0.8,diffuse:0.4,specular:0.05,roughness:0.9},
+    contours:{x:{show:true,start:0,end:18,size:1,color:hexA(TOK.surface,0.4),width:1},y:{show:true,start:0,end:7,size:1,color:hexA(TOK.surface,0.4),width:1}},
+    colorbar:{thickness:8,len:0.62,outlinewidth:0,tickfont:{family:fontMono,size:9.5,color:TOK.muted},title:{text:'Δ vol',font:{size:10,color:TOK['ink-2']}}}}],
+    lay({margin:{l:0,r:0,t:0,b:0},uirevision:'chg'+S.pair,scene:{xaxis:ax3({title:{text:'delta'},...DTICK}),yaxis:ax3({title:{text:'tenor'},...TTICK}),
+      zaxis:ax3({title:{text:'Δ vol pts'},range:[-m,m]}),camera:{eye:{x:-1.25,y:-1.45,z:0.62}},aspectmode:'manual',aspectratio:{x:1.35,y:1.45,z:0.7},bgcolor:TOK.surface}}),PCFG);
+  $('subL').innerHTML=`<span class="ttl">Vol change</span><span class="dim">${timeLbl(sn)} vs</span>
+    <span class="seg" id="refSeg">${rs.map((r,i)=>`<button data-i="${i}" aria-pressed="${i===S.changeRef}">${r.label}</button>`).join('')}</span>
+    <span class="dim">lower</span><span class="ramp" style="background:linear-gradient(90deg,${divScale().map(s=>s[1]).join(',')})"></span><span class="dim">higher</span>`;
+  $('refSeg').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; S.changeRef=+b.dataset.i; invalidate({panels:true}); };
+}
+function renderFlow(el){
+  const ps=visiblePrints(), cfg=C(), sn=asOfSnap(), xs=[]; for(let v=-5;v<5;v+=0.5) xs.push(v);
+  const z=TENORS.map(()=>xs.map(()=>0)), n=TENORS.map(()=>xs.map(()=>0));
+  for(const p of ps){ const mny=(p.K/sn.S-1)*100, j=Math.floor((mny+5)/0.5); if(j<0||j>=xs.length) continue; z[p.tb][j]+=p.usdN/1e6; n[p.tb][j]++; }
+  const zz=z.map(r=>r.map(v=>v>0?v:null));
+  const text=z.map((r,ti)=>r.map((v,j)=>`${TENORS[ti].k} · strike ${fs(xs[j],1)}% to ${fs(xs[j]+0.5,1)}% vs spot<br>USD ${v.toFixed(0)}m · ${n[ti][j]} print${n[ti][j]===1?'':'s'}`));
+  PL.react(el,[{type:'heatmap',x:xs.map(v=>v+0.25),y:TENORS.map(t=>t.k),z:zz,text,hoverinfo:'text',colorscale:seqScale(),xgap:2,ygap:2,
+    colorbar:{thickness:8,len:0.8,outlinewidth:0,tickfont:{family:fontMono,size:9.5,color:TOK.muted},title:{text:'USD m',font:{size:10,color:TOK['ink-2']}}}}],
+    lay({xaxis:ax({title:{text:'strike vs spot (%)'},zeroline:false,ticksuffix:'%',dtick:1}),yaxis:ax({title:{text:''},type:'category'}),
+      shapes:[{type:'line',x0:0,x1:0,yref:'paper',y0:0,y1:1,line:{color:TOK['ink-2'],width:1}}],uirevision:'flow'}),PCFG);
+  const tot=ps.reduce((a,p)=>a+p.usdN,0);
+  $('subL').innerHTML=ps.length?`<span class="ttl">SDR notional by strike × expiry</span><span class="dim">${ps.length} prints · USD ${famt(tot)} · to ${timeLbl(sn)}</span><span class="dim">No direction in SDR data: this is where size traded, not who is long.</span>`
+    :`<span class="ttl">SDR notional by strike × expiry</span><span class="dim">Per-print history is kept for today only in this prototype. Move the as-of to today to see prints.</span>`;
+}
+function smileCurve(sn,ti){ const cfg=C(), p=surfOf(cfg,sn.st)[ti], c=smileCoeffs(p), T=p.T, F=sn.S*Math.exp((cfg.rd-cfg.rf)*T), xs=[], ys=[];
+  for(let i=0;i<=44;i++){ const x=0.44-i*0.02; xs.push(strikeAtX(c,x,F,T)); ys.push(smileAtX(c,x)*100); } return {xs,ys,F,c,p,T}; }
+function renderSmile(el){
+  const sn=asOfSnap(), ti=tenorIdx(), rs=refs(), cfg=C(), now=smileCurve(sn,ti);
+  const r1=isDaily()?rs[0]:rs[1], r2=rs[isDaily()?1:2];
+  const a=smileCurve(r1.snap,ti), b=smileCurve(r2.snap,ti);
+  const hov=`K %{x:.${cfg.kDp}f} · %{y:.2f}%<extra>%{fullData.name}</extra>`;
+  const data=[
+    {x:b.xs,y:b.ys,name:r2.label,mode:'lines',line:{color:hexA(TOK.muted,0.7),width:1.5},hovertemplate:hov},
+    {x:a.xs,y:a.ys,name:r1.label,mode:'lines',line:{color:TOK['ink-2'],width:1.5},hovertemplate:hov},
+    {x:now.xs,y:now.ys,name:'Now',mode:'lines',line:{color:TOK.ink,width:2.2},hovertemplate:hov}];
+  if(S.modelFits){
+    const s=calibSABR(now.c,now.F,now.T,null), ctx={S0:sn.S,rd:cfg.rd,rf:cfg.rf,call:true,p:now.p,c:now.c};
+    const vv=now.xs.map(K=>{ const x={...ctx,K}; return impliedVol(vvPrice(x,sn.S,0,now.T),sn.S,K,now.T,cfg.rd,cfg.rf,true)*100; });
+    data.push({x:now.xs,y:now.xs.map(K=>haganVol(now.F,K,now.T,s.a,s.rho,s.nu)*100),name:`SABR fit (ρ ${s.rho.toFixed(2)}, ν ${s.nu.toFixed(2)})`,mode:'lines',line:{color:mc('sabr'),width:1.5},hovertemplate:hov});
+    data.push({x:now.xs,y:vv,name:'Vanna–volga',mode:'lines',line:{color:mc('vv'),width:1.5},hovertemplate:hov});
+  }
+  const ps=visiblePrints().filter(p=>p.tb===ti&&Number.isFinite(p.iv));
+  for(const call of [true,false]){ const q=ps.filter(p=>p.call===call);
+    data.push({x:q.map(p=>p.K),y:q.map(p=>p.iv*100),mode:'markers',name:call?'call':'put',text:q.map(printHover),hoverinfo:'text',
+      marker:{symbol:call?'circle':'square',size:q.map(p=>7+9*Math.sqrt(Math.min(p.usdN,CAP_USD)/CAP_USD)),color:call?TOK.s1:TOK.s2,line:{color:TOK.surface,width:1.5}}}); }
+  PL.react(el,data,lay({xaxis:ax({title:{text:'strike'},tickformat:`.${Math.min(cfg.kDp,3)}f`,zeroline:false}),yaxis:ax({title:{text:'implied vol (%)'},zeroline:false}),
+    shapes:[{type:'line',x0:now.F,x1:now.F,yref:'paper',y0:0,y1:1,line:{color:TOK.border,width:1}}],
+    annotations:[{x:now.F,yref:'paper',y:1,text:'fwd',showarrow:false,font:{size:10,color:TOK.muted,family:fontMono},xanchor:'left',xshift:3,yanchor:'top'}],uirevision:'smile'+S.pair+S.tenor}),PCFG);
+  $('subR').innerHTML=`<span class="ttl">${S.tenor} smile</span><span class="dim">${timeLbl(sn)}</span>
+    <span><i class="swl" style="background:${TOK.ink}"></i>Now</span><span><i class="swl" style="background:${TOK['ink-2']}"></i>${r1.label}</span><span><i class="swl" style="background:${hexA(TOK.muted,0.7)}"></i>${r2.label}</span>
+    <span><i class="sw c"></i>call <i class="sw p"></i>put · ${ps.length} prints near ${S.tenor}</span>
+    <button class="toggle" id="tgFits" aria-pressed="${S.modelFits}"><i style="background:${mc('sabr')}"></i><i style="background:${mc('vv')}"></i>SABR &amp; VV fits</button>`;
+  $('tgFits').onclick=()=>{ S.modelFits=!S.modelFits; invalidate({panels:true}); };
+}
+function renderTerm(el){
+  const sn=asOfSnap(), rs=refs(), cfg=C(), x=TENORS.map(t=>t.k);
+  const lines=[{snap:sn,name:'Now',color:TOK.ink,w:2.2},{snap:(isDaily()?rs[0]:rs[1]).snap,name:(isDaily()?rs[0]:rs[1]).label,color:TOK['ink-2'],w:1.5},{snap:rs[2].snap,name:rs[2].label,color:hexA(TOK.muted,0.7),w:1.5}];
+  const data=[];
+  lines.slice().reverse().forEach(L=>{ const s=surfOf(cfg,L.snap.st);
+    data.push({x,y:s.map(p=>p.atm*100),name:L.name,mode:'lines+markers',line:{color:L.color,width:L.w},marker:{size:5,color:L.color},hovertemplate:'%{x} ATM %{y:.2f}%<extra>%{fullData.name}</extra>'});
+    data.push({x,y:s.map(p=>p.rr25*100),name:L.name,yaxis:'y2',mode:'lines+markers',line:{color:L.color,width:L.w},marker:{size:5,color:L.color},hovertemplate:'%{x} 25Δ RR %{y:.2f}<extra>%{fullData.name}</extra>'}); });
+  PL.react(el,data,lay({margin:{l:52,r:14,t:20,b:30},xaxis:ax({anchor:'y2',type:'category'}),yaxis:ax({domain:[0.56,1],title:{text:''},ticksuffix:'%'}),
+    yaxis2:ax({domain:[0,0.4],title:{text:''},zerolinecolor:TOK['ink-2']}),
+    annotations:[{xref:'paper',yref:'paper',x:0,y:1.06,text:'ATM vol',showarrow:false,xanchor:'left',font:{size:11,color:TOK['ink-2']}},
+                 {xref:'paper',yref:'paper',x:0,y:0.46,text:`25Δ risk reversal (${cfg.base} call − put, vol pts)`,showarrow:false,xanchor:'left',font:{size:11,color:TOK['ink-2']}}],uirevision:'term'}),PCFG);
+  $('subR').innerHTML=`<span class="ttl">Term structure</span><span class="dim">${timeLbl(sn)}</span>`+lines.map(L=>`<span><i class="swl" style="background:${L.color}"></i>${L.name}</span>`).join('');
+}
+function modelToggles(){ return MODELS.map(m=>`<button class="toggle" data-model="${m.id}" aria-pressed="${S.models[m.id]}" title="${esc(m.note)}"><i style="background:${TOK[m.tok]}"></i>${m.name}</button>`).join('')
+  +`<span class="toggle off-model" title="Needs characteristic-function pricing; planned for the Python service">Heston · server</span><span class="toggle off-model" title="Dupire local vol from the fitted surface; planned for the Python service">Local vol · server</span>`; }
+function bindModelToggles(root){ root.querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>{ const id=b.dataset.model; S.models[id]=!S.models[id]; if(!Object.values(S.models).some(Boolean)) S.models[id]=true; invalidate({greekSeries:true,panels:true}); }); }
+function focusLabel(f){ const cfg=C(); return `${cfg.base} ${f.call?'call':'put'} ${f.K.toFixed(cfg.kDp)} · ${dmy(f.exp)} · ${cfg.base} ${famt(f.N)}`; }
+function renderGreeksTable(){
+  const sn=asOfSnap(), f=S.focus, cfg=C(), x=makeCtx(sn,f,null), wrap=$('tableR');
+  $('subR').innerHTML=`<span class="ttl">Greeks by model</span><span class="dim">${focusLabel(f)} · ${timeLbl(sn)}</span>`;
+  if(!x){ wrap.innerHTML=`<div class="empty">The focus option has expired at this as-of time. Pick a later time or a longer expiry.</div>`; return; }
+  const ms=MODELS.filter(m=>S.models[m.id]), G={}; ms.forEach(m=>G[m.id]=greeks(m.id,x));
+  const N=f.N, q=cfg.quote, T=x.T, ef=Math.exp(cfg.rf*T);
+  const rows=[
+    ['Vol used','%',g=>fx(impliedVol(g.p0,g.S,f.K,T,cfg.rd,cfg.rf,f.call)*100,2)],
+    ['Premium',`${q} pips`,g=>fx(g.p0*cfg.pf,1)],
+    ['Premium',q,g=>famt(g.p0*N)],
+    ['Delta, spot','%',g=>fx(g.delta*100,1)],
+    ['Delta, forward','%',g=>fx(g.delta*ef*100,1)],
+    ['Delta, premium-adj.','%',g=>fx((g.delta-g.p0/g.S)*100,1)],
+    ['Delta hedge',cfg.base,g=>famt(-g.delta*N)],
+    ['Gamma','Δ% per 1%',g=>fx(g.gamma*g.S,2)],
+    ['Vega',`${q} per vol pt`,g=>famt(g.vega*N)],
+    ['Vanna','Δ% per vol pt',g=>fx(g.vanna*100,2)],
+    ['Volga',`${q} vega per vol pt`,g=>famt(g.volga*N)],
+    ['Theta',`${q} per day`,g=>famt(g.theta*N)],
+    ['Charm','Δ% per day',g=>fx(g.charm*100,2)],
+  ];
+  const s=x.sabr;
+  wrap.innerHTML=`<div class="panel-sub" style="padding-left:2px">${modelToggles()}</div>
+    <table class="grid"><thead><tr><th>Greek</th>${ms.map(m=>`<th><i class="swl" style="background:${TOK[m.tok]}"></i>${m.name}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r=>`<tr><td class="lbl">${r[0]}<small>${r[1]}</small></td>${ms.map(m=>`<td>${r[2](G[m.id])}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div class="foot"><b>T</b> ${(T*365).toFixed(1)}d · <b>spot</b> ${sn.S.toFixed(cfg.dp)} · <b>fwd</b> ${x.F0.toFixed(cfg.dp)} · <b>r<sub>d</sub></b> ${(cfg.rd*100).toFixed(2)}% · <b>r<sub>f</sub></b> ${(cfg.rf*100).toFixed(2)}%${s?` · <b>SABR</b> α ${s.a.toFixed(4)} ρ ${s.rho.toFixed(2)} ν ${s.nu.toFixed(2)} (fit RMSE ${(s.rmse*1e4).toFixed(1)} bp vol)`:''}<br>
+    ${ms.map(m=>`<b>${m.name}:</b> ${m.note}`).join(' ')}<br>
+    <b>Market convention:</b> ${cfg.premFor?`premium in ${cfg.base}, so dealers quote premium-adjusted delta for this pair.`:`premium in ${cfg.quote}, so spot delta is not premium-adjusted for this pair.`} Greeks are finite differences on each model's own pricer: spot ±0.1%, vol ±1 pt (parallel), one calendar day.</div>`;
+  bindModelToggles(wrap);
+}
+function renderLadder(el){
+  const sn=asOfSnap(), f=S.focus, cfg=C(), x=makeCtx(sn,f,null), gk=GREEKS.find(g=>g.k===S.greek);
+  if(!x){ PL.purge(el); $('subR').innerHTML=`<span class="dim">The focus option has expired at this as-of time.</span>`; return; }
+  const w=Math.max(0.01,2.5*x.p.atm*Math.sqrt(x.T)), xs=[]; for(let i=0;i<=40;i++) xs.push(sn.S*(1-w+2*w*i/40));
+  const data=MODELS.filter(m=>S.models[m.id]).map(m=>({x:xs,y:xs.map(s=>gk.f(greeks(m.id,x,s),f.N,cfg)),name:m.name,mode:'lines',line:{color:TOK[m.tok],width:2},
+    hovertemplate:`spot %{x:.${cfg.dp}f}<br>%{y:,.${gk.amt?0:gk.d}f}<extra>%{fullData.name}</extra>`}));
+  PL.react(el,data,lay({xaxis:ax({title:{text:'spot'},tickformat:`.${Math.min(cfg.dp,4)}f`,zeroline:false}),yaxis:ax({title:{text:gk.label}}),hovermode:'x unified',
+    shapes:[{type:'line',x0:sn.S,x1:sn.S,yref:'paper',y0:0,y1:1,line:{color:TOK['ink-2'],width:1}},{type:'line',x0:f.K,x1:f.K,yref:'paper',y0:0,y1:1,line:{color:TOK.border,width:1}}],
+    annotations:[{x:sn.S,yref:'paper',y:1,text:'spot',showarrow:false,xanchor:'left',xshift:3,yanchor:'top',font:{size:10,color:TOK.muted,family:fontMono}},
+                 {x:f.K,yref:'paper',y:0,text:'K',showarrow:false,xanchor:'left',xshift:3,yanchor:'bottom',font:{size:10,color:TOK.muted,family:fontMono}}],uirevision:'ladder'}),PCFG);
+  $('subR').innerHTML=`<span class="ttl">${gk.label}</span><span class="dim">across spot · each model's own smile dynamics</span>${modelToggles()}`;
+  bindModelToggles($('subR'));
+}
+function renderPanels(){
+  const L=$('plotL'); ({surface:renderSurface,change:renderChange,flow:renderFlow})[S.tabL](L);
+  const R=$('plotR'), tbl=$('tableR');
+  if(S.tabR==='greeks'){ R.hidden=true; tbl.hidden=false; renderGreeksTable(); }
+  else { const wasHidden=R.hidden; R.hidden=false; tbl.hidden=true; ({smile:renderSmile,term:renderTerm,ladder:renderLadder})[S.tabR](R); if(wasHidden) PL.Plots.resize(R); }
+}
+[$('plotL'),$('plotR')].forEach(el=>new ResizeObserver(()=>{ if(el._fullLayout&&!el.hidden) PL.Plots.resize(el); }).observe(el));
+document.querySelectorAll('#panelL .tab').forEach(b=>b.onclick=()=>{ S.tabL=b.dataset.tab; document.querySelectorAll('#panelL .tab').forEach(x=>x.setAttribute('aria-selected',x===b)); PL.purge($('plotL')); invalidate({panels:true}); });
+document.querySelectorAll('#panelR .tab').forEach(b=>b.onclick=()=>{ S.tabR=b.dataset.tab; document.querySelectorAll('#panelR .tab').forEach(x=>x.setAttribute('aria-selected',x===b)); if(S.tabR!=='greeks') PL.purge($('plotR')); invalidate({panels:true}); });
+
+/* ============================== side rail ============================== */
+function renderWatch(){
+  $('watch').tBodies[0].innerHTML=PAIRS.map(cfg=>{ const mkt=SIM.mk[cfg.id], s=surfOf(cfg,mkt.lastSt)[2], chg=(mkt.cur.c/mkt.prevClose-1)*100;
+    return `<tr data-pair="${cfg.id}" aria-selected="${cfg.id===S.pair}" tabindex="0"><td>${cfg.name}</td><td>${mkt.cur.c.toFixed(cfg.dp-1)}</td><td class="${chg>=0?'upc':'dnc'}">${fs(chg,2)}%</td><td>${(s.atm*100).toFixed(2)}</td><td>${fs(s.rr25*100,2)}</td></tr>`; }).join('');
+}
+$('watch').addEventListener('click',e=>{ const tr=e.target.closest('tr[data-pair]'); if(tr) setPair(tr.dataset.pair); });
+$('watch').addEventListener('keydown',e=>{ const tr=e.target.closest('tr[data-pair]'); if(tr&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); setPair(tr.dataset.pair); } });
+function renderTape(){
+  const cfg=C(), sn=asOfSnap(), body=$('tape').tBodies[0], empty=$('tapeEmpty');
+  $('tapeNHead').textContent=`Notl ${cfg.base}m`;
+  if(isDaily()&&!sn.live){ body.innerHTML=''; empty.hidden=false; empty.textContent='This prototype keeps per-print history for today only. Daily SDR notional for past days is in the flow pane of the chart.'; $('tapeMeta').textContent=dmy(sn.t-22*3600); return; }
+  const ps=M().prints.filter(p=>p.t<=sn.t), fid=S.focus&&S.focus.printId; empty.hidden=ps.length>0; if(!ps.length) empty.textContent='No prints yet at this as-of time.';
+  const tot=ps.reduce((a,p)=>a+p.usdN,0);
+  $('tapeMeta').textContent=`${ps.length} · USD ${famt(tot)}`;
+  const rows=[]; for(let i=ps.length-1;i>=0&&rows.length<400;i--){ const p=ps[i], r=p.raw;
+    const tip=`Dissemination ID ${r.dissId} · exec ${hhmmss(p.t)} UTC\nLeg 1 ${r.leg1.ccy} ${r.leg1.amt.toLocaleString('en-US')} · Leg 2 ${r.leg2.ccy} ${r.leg2.amt.toLocaleString('en-US')}\nReported strike ${r.strike.toPrecision(7)} · ${r.optType==='C'?'CALL':'PUT'} · ${r.style}\nPremium ${r.premCcy} ${r.prem.toLocaleString('en-US')}${p.capped?'\nNotional capped at dissemination':''}${p.inv?'\nReported from the other currency side; flipped to '+cfg.name:''}${p.pkg?'\nPart of package '+p.pkg:''}\nSpot at exec ${p.Sx.toFixed(cfg.dp)} · surface vol ${(p.sv*100).toFixed(2)}%`;
+    const flags=p.pkg?'<span class="flag">pkg</span>':'';
+    rows.push(`<tr data-id="${p.id}" aria-selected="${p.id===fid}" title="${esc(tip)}" class="${p.fresh?'fresh':''}"><td>${hhmm(p.t)}${flags}</td>
+      <td><span class="typ"><i class="sw ${p.call?'c':'p'}"></i>${p.call?'C':'P'}</span></td><td>${p.K.toFixed(cfg.kDp)}</td><td>${tenorLabel(Math.round((p.exp-p.t)/86400))}</td>
+      <td>${(p.N/1e6).toFixed(0)}${p.capped?'+':''}</td><td>${fx(p.iv*100,2)}</td><td class="${p.edge>0.005?'edge-pos':p.edge<-0.005?'edge-neg':''}">${fs(p.edge,2)}</td></tr>`); p.fresh=false; }
+  body.innerHTML=rows.join('');
+}
+$('tape').addEventListener('click',e=>{ const tr=e.target.closest('tr[data-id]'); if(!tr) return; const p=M().prints.find(q=>q.id===+tr.dataset.id); if(!p) return;
+  stopPlay(); S.focus={call:p.call,K:p.K,exp:p.exp,N:p.N,printId:p.id};
+  if(!isDaily()){ const idx=Math.floor((p.t-DAY0)/60); S.asOf=idx>=M().min.length?null:idx; }
+  invalidate({focus:true,greekSeries:true,markers:true,asof:true}); });
+function renderFocus(){
+  const f=S.focus, cfg=C(), sn=asOfSnap(), days=(f.exp-sn.t)/86400;
+  $('focusSum').innerHTML=`<b>${cfg.base} ${f.call?'call':'put'} / ${cfg.quote} ${f.call?'put':'call'}</b> · K <b>${f.K.toFixed(cfg.kDp)}</b><br>Expires <b>${dmy(f.exp)}</b> 10:00 NY cut (${days>0?days.toFixed(1)+'d':'expired'}) · <b>${cfg.base} ${famt(f.N)}</b>`;
+  $('cpSeg').querySelectorAll('button').forEach(b=>{ b.setAttribute('aria-pressed',(b.dataset.cp==='C')===f.call); b.textContent=`${cfg.base} ${b.dataset.cp==='C'?'call':'put'}`; });
+  const sel=$('fExp'), opts=TENORS.map(t=>({v:String(DAY0+t.d*86400+NY_CUT),l:`${t.k} · ${dmy(DAY0+t.d*86400)}`}));
+  if(!opts.some(o=>+o.v===f.exp)) opts.unshift({v:String(f.exp),l:`${dmy(f.exp)} (print)`});
+  sel.innerHTML=opts.map(o=>`<option value="${o.v}"${+o.v===f.exp?' selected':''}>${o.l}</option>`).join('');
+  const k=$('fK'); if(document.activeElement!==k){ k.value=f.K.toFixed(cfg.kDp); } k.step=cfg.kTick;
+  const n=$('fN'); if(document.activeElement!==n) n.value=(f.N/1e6).toFixed(0); $('fNLbl').textContent=`Notional (${cfg.base} m)`;
+  const p=f.printId&&M().prints.find(q=>q.id===f.printId);
+  $('focusSrc').textContent=p?`From SDR print ${p.id} at ${hhmm(p.t)} UTC · traded at ${fx(p.iv*100,2)}% (${fs(p.edge,2)} vs surface)`:'Custom option. Click a print in the tape to load it here.';
+}
+$('cpSeg').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; S.focus={...S.focus,call:b.dataset.cp==='C',printId:null}; invalidate({focus:true,greekSeries:true,markers:true,panels:true}); };
+$('fExp').onchange=e=>{ S.focus={...S.focus,exp:+e.target.value,printId:null}; invalidate({focus:true,greekSeries:true,markers:true,panels:true}); };
+$('fK').onchange=e=>{ const v=parseFloat(e.target.value); if(v>0){ S.focus={...S.focus,K:v,printId:null}; invalidate({focus:true,greekSeries:true,markers:true,panels:true}); } };
+$('fN').onchange=e=>{ const v=parseFloat(e.target.value); if(v>0){ S.focus={...S.focus,N:v*1e6,printId:null}; invalidate({focus:true,greekSeries:true,markers:true,panels:true}); } };
+$('atmBtn').onclick=()=>{ const f=S.focus, sn=asOfSnap(), cfg=C(), T=(f.exp-sn.t)/YEAR; if(T<=0) return;
+  const p=pillarsAtT(surfOf(cfg,sn.st),T), F=sn.S*Math.exp((cfg.rd-cfg.rf)*T);
+  S.focus={...f,K:roundTo(F*Math.exp(0.5*p.atm*p.atm*T),cfg.kTick),printId:null}; invalidate({focus:true,greekSeries:true,markers:true,panels:true}); };
+
+/* ============================== header, scrubber, playback ============================== */
+function renderHeader(){
+  const cfg=C();
+  $('pairName').textContent=cfg.name; $('pairDesc').textContent=cfg.desc+' · OTC options';
+  $('lgPair').textContent=cfg.name; $('lgTf').textContent=(isDaily()?'1D':S.tf)+' · UTC';
+  $('lgCallLbl').textContent=cfg.base+' call'; $('lgPutLbl').textContent=cfg.base+' put'; $('lgPrints').style.display=isDaily()?'none':'';
+  $('lgTn2').textContent=S.tenor; $('lgTn3').textContent=S.tenor+' · vol pts';
+  document.querySelectorAll('#tfSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tf===S.tf));
+  document.querySelectorAll('#tenorSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tn===S.tenor));
+  $('pairMenu').innerHTML=PAIRS.map(p=>`<button role="option" data-pair="${p.id}" aria-selected="${p.id===S.pair}"><span class="num">${p.name}</span><span>${p.desc}</span></button>`).join('');
+  $('greekSel').innerHTML=GREEKS.map(g=>`<option value="${g.k}"${g.k===S.greek?' selected':''}>${g.label}</option>`).join('');
+}
+function updateScrubber(){
+  const sc=$('scrub'), mx=maxIdx(), i=curIdx(), sn=asOfSnap();
+  sc.max=mx; sc.value=i;
+  $('asofText').textContent=sn.live?hhmmss(SIM.nowT)+' UTC':(isDaily()?dmy(sn.t-22*3600)+' close':hhmm(sn.t)+' UTC');
+  if(sn.live) $('asofDelta').textContent='live';
+  else if(isDaily()) $('asofDelta').textContent=`${mx-i} trading day${mx-i===1?'':'s'} back`;
+  else { const d=Math.round((SIM.nowT-sn.t)/60); $('asofDelta').textContent=`${MINUS}${Math.floor(d/60)}h ${pad(d%60)}m`; }
+  $('liveBtn').disabled=sn.live;
+  const st=$('status'); st.classList.toggle('replay',!sn.live); $('statusText').textContent=sn.live?'Live':(S.playing?'Replaying':'Replay');
+  const ev=$('evTick'); ev.hidden=isDaily(); if(!isDaily()) ev.style.left=(EVENT_MIN/mx*100)+'%';
+}
+$('scrub').addEventListener('input',e=>{ stopPlay(); const v=+e.target.value; S.asOf=v>=maxIdx()?null:v; invalidate({asof:true}); });
+$('liveBtn').onclick=()=>{ stopPlay(); S.asOf=null; invalidate({asof:true}); };
+let playTimer=0;
+function setPlayIcon(){ $('playIco').innerHTML=S.playing?`<rect x="2.5" y="1.5" width="2.6" height="9" fill="var(--ink)"/><rect x="6.9" y="1.5" width="2.6" height="9" fill="var(--ink)"/>`:`<path d="M3 1.5v9l7.5-4.5z" fill="var(--ink)"/>`;
+  $('playBtn').setAttribute('aria-label',S.playing?'Pause replay':'Play replay'); }
+function stopPlay(){ if(!S.playing) return; S.playing=false; clearInterval(playTimer); setPlayIcon(); updateScrubber(); }
+function startPlay(){
+  if(S.asOf===null) S.asOf=isDaily()?Math.max(0,maxIdx()-60):0;
+  S.playing=true; setPlayIcon();
+  const step=isDaily()?1:Math.max(5,TF[S.tf].min);
+  playTimer=setInterval(()=>{ const n=S.asOf+step; if(n>=maxIdx()){ S.asOf=null; stopPlay(); } else S.asOf=n; invalidate({asof:true}); },isDaily()?140:90);
+}
+$('playBtn').onclick=()=>{ S.playing?stopPlay():startPlay(); };
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('input,select,textarea')) return;
+  const step=(isDaily()?1:TF[S.tf].min)*(e.shiftKey?12:1);
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ e.preventDefault(); stopPlay(); const i=curIdx()+(e.key==='ArrowRight'?step:-step); S.asOf=i>=maxIdx()?null:Math.max(0,i); invalidate({asof:true}); }
+  else if(e.key===' '&&!e.target.closest('button')){ e.preventDefault(); S.playing?stopPlay():startPlay(); }
+  else if(e.key==='l'||e.key==='L'){ stopPlay(); S.asOf=null; invalidate({asof:true}); }
+  else if(e.key==='Escape'){ $('pairMenu').hidden=true; $('pairBtn').setAttribute('aria-expanded','false'); }
+});
+$('tfSeg').onclick=e=>{ const b=e.target.closest('button'); if(!b||b.dataset.tf===S.tf) return; const wasD=isDaily(); S.tf=b.dataset.tf; if(wasD!==isDaily()){ stopPlay(); S.asOf=null; } invalidate({chart:true,fit:true,greekSeries:true,header:true,asof:true}); };
+$('tenorSeg').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; S.tenor=b.dataset.tn; invalidate({chart:true,header:true,panels:true}); };
+$('greekSel').onchange=e=>{ S.greek=e.target.value; invalidate({greekSeries:true,panels:true}); };
+$('pairBtn').onclick=()=>{ const m=$('pairMenu'); m.hidden=!m.hidden; $('pairBtn').setAttribute('aria-expanded',String(!m.hidden)); };
+$('pairMenu').onclick=e=>{ const b=e.target.closest('button[data-pair]'); if(!b) return; $('pairMenu').hidden=true; $('pairBtn').setAttribute('aria-expanded','false'); setPair(b.dataset.pair); };
+document.addEventListener('click',e=>{ if(!e.target.closest('.pair-wrap')){ $('pairMenu').hidden=true; $('pairBtn').setAttribute('aria-expanded','false'); } });
+function setPair(id){ if(id===S.pair) return; stopPlay(); S.pair=id; S.asOf=null; S.focus=defaultFocus(); invalidate({chart:true,fit:true,greekSeries:true,header:true,focus:true,watch:true,asof:true}); }
+
+/* ============================== render loop ============================== */
+let dirty={}, raf=0;
+function invalidate(parts){ Object.assign(dirty,parts); if(!raf) raf=requestAnimationFrame(flush); }
+function flush(){
+  raf=0; const d=dirty; dirty={};
+  if(d.header) renderHeader();
+  if(d.chart) loadChart(!!d.fit);
+  else if(d.markers) updateMarkers();
+  if(d.greekSeries||d.chart) computeGreekSeries();
+  updateScrubber(); placeAsOf(); updateLegends();
+  if(d.panels||d.asof||d.chart||d.greekSeries) renderPanels();
+  if(d.tape||d.asof||d.chart) renderTape();
+  if(d.focus||d.asof||d.chart) renderFocus();
+  if(d.watch) renderWatch();
+  $('clock').textContent=hhmmss(SIM.nowT)+' UTC';
+}
+// live feed: 1 simulated second per real second
+let lastPanelPaint=0;
+setInterval(()=>{
+  SIM.nowT+=1; let rolled=false, printed=false;
+  for(const id in SIM.mk){ const r=tickMarket(SIM.mk[id]); if(id===S.pair){ rolled=r.rolled; printed=r.newPrint; } else if(r.rolled) {} }
+  const following=S.asOf===null&&!S.playing, now=performance.now();
+  if(rolled){ invalidate({chart:true,watch:true,tape:printed,panels:following}); lastPanelPaint=now; return; }
+  const cu=M().cur, b=BARS[BARS.length-1];
+  if(b&&!isDaily()){ b.h=Math.max(b.h,cu.c); b.l=Math.min(b.l,cu.l); b.c=cu.c; sCandle.update({time:b.time,open:b.o,high:b.h,low:b.l,close:b.c}); }
+  else if(b&&isDaily()){ b.h=Math.max(b.h,cu.c); b.l=Math.min(b.l,cu.c); b.c=cu.c; sCandle.update({time:b.time,open:b.o,high:b.h,low:b.l,close:b.c}); }
+  if(printed){ BARS=buildBars(); updateMarkers(); sFlow.setData(BARS.map(x=>({time:x.time,value:x.flow}))); }
+  const parts={watch:true,tape:printed&&following};
+  if(following&&(printed||now-lastPanelPaint>5000)&&S.tabL!=='surface'&&S.tabL!=='change'){ parts.panels=true; lastPanelPaint=now; }
+  else if(following&&printed){ parts.panels=true; lastPanelPaint=now; }
+  invalidate(parts);
+},1000);
+
+// theme changes from the viewer or the OS
+function onTheme(){ readTokens(); applyChartTheme(); invalidate({chart:true,greekSeries:true,panels:true,watch:true}); }
+new MutationObserver(onTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: light)').addEventListener('change',onTheme);
+
+/* ============================== boot ============================== */
+readTokens(); applyChartTheme();
+S.focus=defaultFocus();
+renderHeader(); renderWatch();
+loadChart(true); computeGreekSeries();
+requestAnimationFrame(()=>{ sizePanes(); invalidate({asof:true,panels:true,focus:true,tape:true}); });
+})();
+</script>
