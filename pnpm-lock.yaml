@@ -41,6 +41,9 @@ importers:
       '@volexplorer/quant':
         specifier: workspace:*
         version: link:../quant
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
       lzma:
         specifier: ^2.3.2
         version: 2.3.2
