@@ -1,0 +1,15 @@
+{
+  "name": "@volexplorer/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The pipeline: SDR prints to IVs, the self-updating surface, snapshots, and the Postgres repository the jobs use.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": {
+    "@volexplorer/market": "workspace:*",
+    "@volexplorer/quant": "workspace:*",
+    "@volexplorer/sdr": "workspace:*",
+    "postgres": "^4.2.0"
+  }
+}

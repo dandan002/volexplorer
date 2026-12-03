@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.vercel/
+.DS_Store
+# local data: DTCC archive, spot history, scratch DBs (never commit raw SDR data)
+data/
+.pgdata/
+supabase/.temp/
+supabase/.branches/

@@ -1,0 +1,12 @@
+{
+  "name": "@volexplorer/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@volexplorer/engine": "workspace:*",
+    "@volexplorer/market": "workspace:*",
+    "@volexplorer/quant": "workspace:*",
+    "@volexplorer/sdr": "workspace:*"
+  }
+}

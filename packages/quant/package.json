@@ -1,0 +1,9 @@
+{
+  "name": "@volexplorer/quant",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "FX option pricing, implied vol, smile, SABR, vanna-volga, greeks and the pillar Kalman filter. Pure TypeScript, no runtime deps; runs on the server and in a web worker.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" }
+}
