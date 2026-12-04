@@ -98,7 +98,7 @@ Free-tier limits are enough for live data. The two-year history needs Supabase P
 ### 2. Vercel project
 1. Import the GitHub repository and set **Root Directory** to `apps/web`. The framework is detected as Next.js and the install uses pnpm.
 2. Set the environment variables listed in [`apps/web/.env.example`](apps/web/.env.example) for Production:
-   - `DATABASE_URL`: the transaction pooler URL, port 6543, as the app role: `postgres://volexplorer_app.<project-ref>:<password>@<pooler-host>:6543/postgres`. The pooler host is under **Connect** in the Supabase dashboard.
+   - `DATABASE_URL`: the transaction pooler URL, port 6543, as the app role: `postgres://volexplorer_app.<project-ref>:<password>@<pooler-host>:6543/postgres`. The pooler host is under **Connect** in the Supabase dashboard. Copy it rather than guessing: the shard number in `aws-N-<region>` varies by project, and the wrong shard answers `tenant/user <role>.<ref> not found`.
    - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `JOBS_SECRET`
