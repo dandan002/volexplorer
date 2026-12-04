@@ -1,0 +1,14 @@
+{
+  "name": "@volexplorer/market",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Spot (TrueFX, Twelve Data, FXCM, Dukascopy) and central-bank rates; forwards.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": {
+    "@volexplorer/quant": "workspace:*",
+    "fflate": "^0.8.3",
+    "lzma": "^2.3.2"
+  }
+}
