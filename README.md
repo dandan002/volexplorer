@@ -13,7 +13,7 @@ Design and reasoning: [`docs/PLAN.md`](docs/PLAN.md) and `docs/research/`. The v
 ## Layout
 
 ```
-apps/web/            Next.js 16 app: dashboard, data API, magic-link auth, /api/jobs/<job> for pg_cron
+apps/web/            Next.js 16 app: dashboard, data API, email + password auth, /api/jobs/<job> for pg_cron
 packages/quant/      Garman–Kohlhagen, IV, delta conventions, smile, Kalman, SABR, vanna–volga, greeks
 packages/sdr/        DTCC fetch, CSV parse, normalization, lifecycle folding
 packages/market/     spot (TrueFX, Twelve Data, FXCM, Dukascopy), overnight rates, forwards
@@ -81,16 +81,15 @@ pg_cron calls `POST /api/jobs/<job>` through pg_net, with a bearer secret taken 
    ```sql
    alter role volexplorer_app with login password '<random>';
    ```
-4. Set up Auth:
-   1. **Authentication → Sign In / Providers:** turn off "Allow new users to sign up".
-   2. **Authentication → Users:** add the one user.
-   3. **URL Configuration:**
-      - Site URL: `https://inferredintuition.com`
-      - Redirect URL: `https://inferredintuition.com/auth/callback` (add `http://localhost:3000/auth/callback` for local tests).
-5. Allow-list the email. RLS and the app both check this table:
+4. Allow-list your email. RLS, the app and the sign-up trigger all check this table:
    ```sql
    insert into public.allowed_users (email) values ('<your email>');
    ```
+5. Set up Auth (email + password):
+   1. **Authentication → Sign In / Providers:** leave "Allow new users to sign up" on. A database trigger (migration `20261204000001`) refuses any sign-up whose email is not in `allowed_users`, even when the Auth API is called directly.
+   2. **Authentication → Sign In / Providers → Email:** turn off "Confirm email". Supabase's built-in mailer only delivers to members of your Supabase organization, so a confirmation email to any other address fails. Leave it on only if you set up custom SMTP.
+   3. **URL Configuration** (only used for confirmation links): Site URL `https://inferredintuition.com`, Redirect URL `https://inferredintuition.com/auth/callback`.
+   4. Open the site, choose **Create account**, and sign up with the allow-listed email.
 6. **Realtime:** the migration already adds the private-channel policy. Optionally, under Realtime settings, turn off public channel access.
 
 Free-tier limits are enough for live data. The two-year history needs Supabase Pro (plan §6).

@@ -202,7 +202,7 @@ The screen keeps the prototype's layout, rebuilt in Next.js with ECharts:
 - **Right rail:** watchlist, focus option (click a print to load it) and the SDR tape with a provisional/final badge.
 - **Live updates:** a Supabase Realtime subscription per pair. A new snapshot animates the surface from the old shape to the new one over about 400 ms.
 - **Client-side greeks:** a web worker runs `packages/quant` for the R slider, ladder and what-if edits. The research measured 1,000 options × 200 spot points at about 12 ms.
-- **Auth:** Supabase Auth magic link. One allow-listed email until licensing is settled.
+- **Auth:** Supabase Auth, email + password (originally magic link; switched because the built-in mailer only reaches org members). One allow-listed email until licensing is settled; a trigger on `auth.users` refuses other sign-ups.
 
 ## 9. Repo layout
 

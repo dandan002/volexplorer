@@ -12,7 +12,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <span className="wordmark">volexplorer</span>
         </div>
         <p className="login-lead">FX OTC option vol surfaces from public swap-data-repository prints. Private while data licensing is unresolved.</p>
-        <LoginForm next={sp.next ?? '/'} error={sp.error === 'link' ? 'That sign-in link has expired or was already used. Request a new one.' : null} />
+        <LoginForm next={sp.next ?? '/'} error={sp.error === 'link' ? 'That confirmation link has expired or was already used. Try signing in.' : null} />
       </div>
     </main>
   );
