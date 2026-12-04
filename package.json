@@ -12,6 +12,7 @@
     "backfill:eod": "tsx scripts/backfill/dtcc-eod.ts",
     "backfill:spot": "tsx scripts/backfill/spot-history.ts",
     "backfill:history": "tsx scripts/backfill/ingest-history.ts",
+    "auth:emails": "tsx scripts/auth-emails.ts",
     "db:local": "bash scripts/local-db.sh"
   },
   "devDependencies": {

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase-server';
 
-/** Magic-link landing: exchange the PKCE code for a session cookie. */
+/** Email-confirmation landing (when "Confirm email" is on): exchange the PKCE code for a session cookie. */
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const code = url.searchParams.get('code');

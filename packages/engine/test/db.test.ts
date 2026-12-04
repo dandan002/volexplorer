@@ -91,6 +91,14 @@ describe.skipIf(!up)('postgres integration', () => {
     await expect(as(null)).rejects.toThrow(/permission denied/);
   });
 
+  it('refuses new auth users whose email is not allow-listed', async () => {
+    await sql`insert into allowed_users (email) values ('owner@example.com') on conflict do nothing`;
+    await sql`insert into auth.users (email) values ('Owner@Example.com')`;
+    await expect(sql`insert into auth.users (email) values ('stranger@example.com')`).rejects.toThrow(/allow-listed/);
+    await expect(sql`insert into auth.users (email) values (null)`).rejects.toThrow(/allow-listed/);
+    expect((await sql`select count(*)::int as n from auth.users`)[0].n).toBe(1);
+  });
+
   it('ingests a slice idempotently and applies corrections and cancels', async () => {
     const name = 'CFTC_SLICE_FOREX_2026_12_02_7.zip';
     const bytes = zip(name, csv([vanilla('1001'), vanilla('1002', { 'Strike Price': '1.10', 'Notional amount-Leg 2': '55,000,000', 'Put amount': '55,000,000' })]));
