@@ -11,6 +11,14 @@ create or replace function auth.jwt() returns jsonb language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb;
 $$;
 grant usage on schema auth to anon, authenticated;
+-- minimal stand-in for Supabase Auth's user table (the sign-up allow-list trigger attaches to it)
+create table if not exists auth.users (
+  id uuid primary key default gen_random_uuid(),
+  email text,
+  encrypted_password text,
+  email_confirmed_at timestamptz,
+  created_at timestamptz not null default now()
+);
 
 create schema if not exists realtime;
 create table if not exists realtime.messages (
